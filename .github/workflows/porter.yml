@@ -1,0 +1,56 @@
+# Builds the desktop's packages on illumos with the porter (see porter/).
+name: Package porter
+
+on:
+  push:
+    branches: [main, 'claude/**']
+    paths: ['porter/**', 'packages/**', '.github/workflows/porter.yml']
+  workflow_dispatch:
+    inputs:
+      clean:
+        description: Rebuild everything, ignoring earlier builds
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: porter-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      # The recipes are still 1.x's; a package moves here when it is ported.
+      - uses: actions/checkout@v4
+        with:
+          repository: abdonmorales/voltos
+          path: voltos
+      - run: python3 porter/test_rules.py
+      - uses: actions/cache/restore@v4
+        if: ${{ !inputs.clean }}
+        with:
+          path: porter/cache
+          key: porter-${{ github.run_id }}
+          restore-keys: porter-
+      # Third-party action (boots OmniOS in QEMU): pinned to a commit.
+      - uses: vmactions/omnios-vm@aeee92416495d9685b2997d954f6b063ae5b832d
+        with:
+          usesh: true
+          mem: 12288
+          run: |
+            PORTER_CACHE=1 bash porter/run-ci.sh $(cat porter/pilot.txt)
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: porter/cache
+          key: porter-${{ github.run_id }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: porter-results
+          path: porter/results/
