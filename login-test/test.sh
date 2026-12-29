@@ -1,0 +1,65 @@
+#!/bin/bash
+# SPDX-License-Identifier: CDDL-1.0
+# Copyright 2026 Abdon Morales
+# Signs in at the login screen on a virtual display: with the right password,
+# a wrong one, and an account that has none. Runs in SunPort's after.sh place.
+P=/opt/opensun; T=../login-test; L=results/logs; V=/var/tmp/login; mkdir -p $V; chmod 1777 $V
+pkgin -y install xdotool consolekit >/dev/null 2>&1; pkg_info -e xdotool consolekit
+say() { echo "login: $*"; }
+
+# What the packages' install step does on a real system.
+for u in messagebus polkitd lightdm; do
+    getent group $u >/dev/null || groupadd $u; getent passwd $u >/dev/null || useradd -g $u -d / -s /bin/false $u; done
+mkdir -p /var/lib/lightdm /var/lib/lightdm-data /var/log/lightdm /var/cache/lightdm; chown lightdm:lightdm /var/lib/lightdm /var/lib/lightdm-data
+chown root:messagebus $P/lib/dbus-daemon/dbus-daemon-launch-helper; chmod 4750 $P/lib/dbus-daemon/dbus-daemon-launch-helper
+chown root:polkitd /etc/polkit-1/rules.d; chmod 750 /etc/polkit-1/rules.d
+sed "s|/usr/|$P/|g; s|$P/bin:|$P/bin:/usr/bin:|" $T/lightdm-greeter-session > $P/bin/lightdm-greeter-session; chmod 755 $P/bin/lightdm-greeter-session
+mkdir -p /etc/pam.d /etc/lightdm/lightdm.conf.d; sed "s|/usr/|$P/|" $T/lightdm.pam > /etc/pam.d/lightdm; cp $T/50-opensun.conf /etc/lightdm/lightdm.conf.d/
+ls -l /etc/pam.d; cat /etc/pam.conf 2>/dev/null | grep -v '^#' | grep other
+svccfg import /lib/svc/manifest/system/dbus.xml; svccfg import /lib/svc/manifest/system/polkit.xml
+svccfg import /lib/svc/manifest/application/graphical-login/lightdm.xml
+for m in /opt/local/lib/svc/manifest/{dbus,consolekit}.xml; do ls -l $m; done
+sleep 10; svcs dbus polkit; svcs -xv dbus polkit 2>&1 | head -20
+bus() { gdbus call --system -d org.freedesktop.DBus -o / -m "org.freedesktop.DBus.$@" 2>&1; }
+say "system bus: $(bus ListNames | cut -c1-300)"
+say "can start: $(bus ListActivatableNames | tr ',' '\n' | grep -iE 'polkit|consolekit' | tr '\n' ' ')"
+$P/bin/pkaction 2>&1 | head -5
+$P/bin/pkcheck --action-id org.freedesktop.policykit.exec --process $$; say "root may act: $?"
+
+# People: one with a password, one without.
+useradd -m -d $V/alice -s /bin/bash alice; useradd -m -d $V/bob -s /bin/bash bob
+h=$(openssl passwd -5 'Correct-Horse-7'); sed "s|^alice:[^:]*:|alice:$h:|; s|^bob:[^:]*:|bob::|" /etc/shadow > $V/shadow; cat $V/shadow > /etc/shadow; rm $V/shadow
+grep -E '^(alice|bob)' /etc/shadow | cut -c1-12
+
+cat > $V/xserver <<'X'
+#!/bin/bash
+# LightDM's X command, without what only a real screen takes.
+a=(); while [ $# -gt 0 ]; do case $1 in -seat) shift ;; vt*|-novtswitch|-nolisten|tcp|-keeptty) ;; *) a+=("$1") ;; esac; shift; done
+exec Xvfb "${a[@]}" -screen 0 1024x768x24 -fbdir /var/tmp/login/fb
+X
+cat > $V/session <<'X'
+#!/bin/bash
+{ id; echo "XDG=$XDG_DATA_DIRS PATH=$PATH"; echo "keyring: $GNOME_KEYRING_CONTROL $SSH_AUTH_SOCK"
+  ps -u $LOGNAME -o args | grep -i keyring | grep -v grep; ls -l $HOME/.local/share/keyrings 2>&1; ck-list-sessions 2>&1 | head -12; } > /var/tmp/login/in.$LOGNAME 2>&1
+xterm & sleep 25
+X
+mkdir -p $V/fb; chmod 755 $V/xserver $V/session
+printf '[Desktop Entry]\nName=Test\nExec=%s/session\nType=Application\n' $V > $P/share/xsessions/test.desktop || { mkdir -p $P/share/xsessions; printf '[Desktop Entry]\nName=Test\nExec=%s/session\nType=Application\n' $V > $P/share/xsessions/test.desktop; }
+printf '[LightDM]\nlogind-check-graphical=false\n[Seat:*]\nxserver-command=%s/xserver\nuser-session=test\ngreeter-hide-users=true\nallow-guest=false\n' $V > /etc/lightdm/lightdm.conf.d/99-test.conf
+export XAUTHORITY=/var/run/lightdm/root/:0 DISPLAY=:0
+shot() { python3 xwd2png.py $V/fb/Xvfb_screen0 results/$1.png || ls -l $V/fb; }
+start() { svcadm disable -s graphical-login/lightdm; pkill Xvfb; sleep 2; svcadm enable graphical-login/lightdm; sleep 15; }
+try() {  # NAME USER PASSWORD
+    start; rm -f $V/in.$2; shot $1-before
+    xdotool type --delay 80 "$2"; xdotool key Return; sleep 4
+    [ -z "$3" ] || xdotool type --delay 80 "$3"
+    xdotool key Return; sleep 12; shot $1-after
+    if [ -f $V/in.$2 ]; then say "$1: signed in"; cat $V/in.$2; else say "$1: refused"; fi; }
+ls -la /var/run/lightdm 2>&1 | head
+try right-password alice 'Correct-Horse-7'
+try wrong-password alice 'not-it'
+try no-password bob ''
+svcs -xv graphical-login/lightdm | head
+cp /var/log/lightdm/*.log $L/ 2>/dev/null; cp /var/svc/log/*lightdm*.log $L/svc-lightdm.log; cp /var/svc/log/system-dbus*.log $L/svc-dbus.log; cp /var/svc/log/system-polkit*.log $L/svc-polkit.log
+tail -30 /var/log/lightdm/lightdm.log; ls -l /var/log/lightdm; tail -20 /var/log/lightdm/seat0-greeter.log; tail -20 /var/adm/messages
+svcadm disable -s graphical-login/lightdm

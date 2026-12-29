@@ -1,0 +1,38 @@
+# SPDX-License-Identifier: CDDL-1.0
+# Copyright 2026 Abdon Morales
+# Test bench: the login screen: builds it and signs in.
+name: Login
+on:
+  push:
+    branches: [claude/project-thread-4x1xdt]
+    paths: [login/**, login-test/**, .github/workflows/login.yml]
+permissions:
+  contents: read
+concurrency:
+  group: login-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      SUNPORT: a6e97cf5694c5cf4bb0cef69af17f19728e6962084b08d3831bf69c76581a77b
+    steps:
+      - run: |
+          git clone -q "https://github.com/$GITHUB_REPOSITORY" .
+          git checkout -q "$GITHUB_SHA"
+          git clone -q https://github.com/moralesresearch/SunPort sunport
+          git -C sunport checkout -q "$SUNPORT"
+          printf "#!/bin/bash\nexec bash ../login-test/test.sh\n" > sunport/after.sh
+          mkdir -p voltos/packages
+      - uses: vmactions/omnios-vm@aeee92416495d9685b2997d954f6b063ae5b832d
+        with:
+          usesh: true
+          mem: 14336
+          run: |
+            SUNPORT_OURS=../login bash sunport/run-ci.sh polkit gnome-keyring lightdm-gtk-greeter
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: login
+          path: sunport/cache/
