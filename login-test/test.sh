@@ -4,8 +4,11 @@
 # Signs in at the login screen on a virtual display: with the right password,
 # a wrong one, and an account that has none. Runs in SunPort's after.sh place.
 P=/opt/opensun; T=../login-test; L=results/logs; V=/var/tmp/login; mkdir -p $V; chmod 1777 $V
-pkgin -y install xdotool consolekit >/dev/null 2>&1; pkg_info -e xdotool consolekit
+pkgin -y install xdotool consolekit dejavu-ttf xterm >/dev/null 2>&1; pkg_info -e xdotool consolekit
 say() { echo "login: $*"; }
+
+printf 'auth.debug;authpriv.debug\t/var/log/auth-test\n' >> /etc/syslog.conf; touch /var/log/auth-test /etc/pam_debug; svcadm restart system-log
+ldd -r $P/lib/security/pam_gnome_keyring.so 2>&1 | tail -15; ls -l $P/bin/gnome-keyring-daemon $P/lib/security; fc-list | grep -c .
 
 # What the packages' install step does on a real system.
 for u in messagebus polkitd lightdm; do
@@ -65,5 +68,5 @@ try wrong-password alice 'not-it'
 try no-password bob ''
 svcs -xv graphical-login/lightdm | head
 cp /var/log/lightdm/*.log $L/ 2>/dev/null; cp /var/svc/log/*lightdm*.log $L/svc-lightdm.log; cp /var/svc/log/system-dbus*.log $L/svc-dbus.log; cp /var/svc/log/system-polkit*.log $L/svc-polkit.log
-tail -30 /var/log/lightdm/lightdm.log; ls -l /var/log/lightdm; tail -20 /var/log/lightdm/seat0-greeter.log; tail -20 /var/adm/messages
+grep -iE 'keyring|gkr|load|open|error' /var/log/auth-test | head -60; cp /var/log/auth-test $L/; tail -30 /var/log/lightdm/lightdm.log; ls -l /var/log/lightdm; tail -20 /var/log/lightdm/seat0-greeter.log; tail -20 /var/adm/messages
 svcadm disable -s graphical-login/lightdm
