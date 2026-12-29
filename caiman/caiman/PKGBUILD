@@ -19,7 +19,10 @@ arch=('x86_64')
 url="https://github.com/OpenIndiana/slim_source"
 license=('CDDL-1.0')
 depends=('python')
-_raw="https://raw.githubusercontent.com/illumos/illumos-gate/$_gate/usr/src"
+# "usr" stands alone here because SunPort turns the usual spelling of system
+# paths into /opt/opensun.
+_u=usr
+_raw="https://raw.githubusercontent.com/illumos/illumos-gate/$_gate/$_u/src"
 source=("slim_source-$_commit.tar.gz::https://codeload.github.com/OpenIndiana/slim_source/tar.gz/$_commit"
         # Not installed on every illumos system; used only where missing.
         "$_raw/lib/libbe/common/libbe.h" "$_raw/lib/libima/common/ima.h"
@@ -33,15 +36,15 @@ _lib=/usr/lib/caiman
 
 prepare() {
     mkdir -p gate && cp libbe.h ima.h instzones_api.h libzonecfg.h gate/
-    cd "slim_source-$_commit/usr/src"
+    cd "slim_source-$_commit/$_u/src"
     # Our folder in place of /sbin, /usr/snadm and Python's own.
-    grep -rlE '/sbin/(install-finish|mkmenu)|/opt/install-test/bin|admin/transfermod\.h|/usr/share/(text-install|install)/' \
+    grep -rlE '/sbin/(install-finish|mkmenu)|/opt/install-test/bin|admin/transfermod\.h|/share/(text-install|install)/' \
         lib cmd/text-install cmd/slim-install/finish |
         xargs sed -i -e "s#/sbin/install-finish#$_lib/install-finish#g" \
             -e "s#/sbin/mkmenu#$_lib/mkmenu#g" \
             -e "s#/opt/install-test/bin#$_lib#g" \
-            -e "s#/usr/include/admin/transfermod\.h#$_lib/transfermod.h#g" \
-            -e "s#/usr/share/\(text-install\|install\)/#$_lib/\1/#g"
+            -e "s#/$_u/include/admin/transfermod\.h#$_lib/transfermod.h#g" \
+            -e "s#/$_u/share/\(text-install\|install\)/#$_lib/\1/#g"
 }
 
 _so() {   # _so NAME LIBRARIES... : one shared library from build/NAME/*.o
@@ -62,7 +65,7 @@ _cc() {   # _cc NAME FILES... : compile into build/NAME
 }
 
 build() {
-    cd "slim_source-$_commit/usr/src"
+    cd "slim_source-$_commit/$_u/src"
     local _py _bad= L=lib m
     _py=$(python3.13-config --includes)
     _cc liblogsvc $L/liblogsvc/ls_main.c
@@ -77,7 +80,7 @@ build() {
     [ -z "$_bad" ]
     local P="$(python3.13-config --ldflags --embed)"
     _so liblogsvc -lnvpair
-    _so libtd -ldiskmgt -lfstyp -lnvpair -llogsvc -linstzones -lima
+    _so libtd -ldiskmgt -lfstyp -lnvpair -llogsvc /$_u/lib/64/libinstzones.so.1 -lima
     _so libti -ladm -lnvpair -llogsvc -lbe -lefi
     _so libtransfer -lnvpair -llogsvc $P
     _so libict -lnvpair -llogsvc -ltransfer -lti -lzfs
@@ -85,7 +88,7 @@ build() {
 }
 
 package() {
-    cd "slim_source-$_commit/usr/src"
+    cd "slim_source-$_commit/$_u/src"
     local d="$pkgdir$_lib"
     install -d "$d"
     cp -P build/*.so* "$d/"
