@@ -1,0 +1,66 @@
+# SPDX-License-Identifier: CDDL-1.0
+# Copyright 2026 Abdon Morales
+# OpenSun OS 1.x's installer windows (from OpenSolaris) on Caiman's own
+# engine, in place of 1.x's stand-in for Linux.
+pkgname=opensun-gui-install
+_commit=
+pkgver=1.0.0
+pkgrel=6
+pkgdesc="OpenSun OS graphical installer"
+arch=('x86_64')
+url="https://github.com/abdonmorales/voltOS"
+license=('CDDL-1.0' 'MIT')
+depends=('caiman' 'gtk2' 'glib2')
+makedepends=('meson' 'ninja' 'pkgconf' 'gtk2')
+source=("voltos-$_commit.tar.gz::https://codeload.github.com/abdonmorales/voltos/tar.gz/$_commit"
+        'orchestrator_api.h')
+sha256sums=('80eb88d49b7ca4b1f10f0cbec4b17826dc301bf5cd3e47a4edb277eb4747f42e' 'SKIP')
+
+prepare() {
+    cd "voltos-$_commit/packages/opensun-gui-install/gui-install"
+    rm compat/orchestrator-linux.c compat/zoneinfo-linux.c compat/libzoneinfo.h
+    cp ../../../../orchestrator_api.h compat/orchestrator_api.h
+    # Root has no password and nobody can sign in as it. "NP", unlike the
+    # lock mark "*LK*", still lets root's own scheduled jobs run.
+    python3 - <<'PY'
+p = 'src/installation-screen.c'
+s = open(p).read()
+at = '\t\t\t/* 4 : OM_ATTR_USER_NAME */\n'
+assert s.count(at) == 1
+s = s.replace(at, '''\t\t\tif (!InstallationProfile.rootpassword &&
+\t\t\t    (err = nvlist_add_string(install_choices,
+\t\t\t    OM_ATTR_ROOT_PASSWORD, "NP")) != 0) {
+\t\t\t\tg_warning(_("Failed to add %s to pair list"),
+\t\t\t\t    "OM_ATTR_ROOT_PASSWORD");
+\t\t\t\tbreak;
+\t\t\t}
+
+''' + at)
+open(p, 'w').write(s)
+p = 'meson.build'
+s = open(p).read()
+for a, b in (("  'compat/orchestrator-linux.c',\n  'compat/zoneinfo-linux.c',\n", ''),
+             ("dependencies: [gtk, gmodule, m],",
+              "dependencies: [gtk, gmodule, m] + engine,\n  build_rpath: engine_dir, install_rpath: engine_dir,"),
+             ("m = cc.find_library('m')\n",
+              "m = cc.find_library('m')\nengine_dir = get_option('prefix') / 'lib/caiman'\n"
+              "engine = [cc.find_library('orchestrator', dirs: engine_dir), cc.find_library('zoneinfo'),"
+              " cc.find_library('nvpair')]\n")):
+    assert s.count(a) == 1, a
+    s = s.replace(a, b)
+open(p, 'w').write(s)
+PY
+}
+
+build() {
+    cd "voltos-$_commit/packages/opensun-gui-install/gui-install"
+    meson setup --prefix=/usr --buildtype=plain -Dgtk=2 build
+    meson compile -C build
+}
+
+package() {
+    cd "voltos-$_commit/packages/opensun-gui-install"
+    meson install -C gui-install/build --destdir "$pkgdir"
+    install -Dm644 voltos-installer.desktop "$pkgdir/usr/share/applications/voltos-installer.desktop"
+    install -Dm644 gui-install/LICENSE.CDDL "$pkgdir/usr/share/licenses/$pkgname/LICENSE.CDDL"
+}

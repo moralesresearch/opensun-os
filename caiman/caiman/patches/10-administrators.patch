@@ -1,0 +1,52 @@
+diff -ru a/usr/src/lib/libict_pymod/ict.py b/usr/src/lib/libict_pymod/ict.py
+--- a/usr/src/lib/libict_pymod/ict.py	2026-12-29 19:18:30.471725903 +0000
++++ b/usr/src/lib/libict_pymod/ict.py	2026-12-29 19:18:30.490908405 +0000
+@@ -2356,15 +2356,37 @@
+             nu['password'] = pw
+             pf.setvalue(nu)
+             pf.writefile()
++            self._add_administrator(login)
+ 
+         except Exception:
+-            prerror('Failure to modify the root password')
++            prerror('Failure to create the user')
+             prerror(traceback.format_exc())
+             prerror('Failure. Returning: ICT_CREATE_NU_FAILED')
+             return_status = ICT_CREATE_NU_FAILED
+ 
+         return return_status
+ 
++    def _add_administrator(self, login):
++        '''Put login in the "sysadmin" group: OpenSun OS's doas and its
++        password dialogs accept that group as administrators.
++        '''
++        path = self.basedir + '/etc/group'
++        with open(path) as fp:
++            lines = fp.read().splitlines()
++        for i, line in enumerate(lines):
++            fields = line.split(':')
++            if fields[0] == 'sysadmin' and len(fields) == 4:
++                members = [m for m in fields[3].split(',') if m]
++                if login not in members:
++                    fields[3] = ','.join(members + [login])
++                    lines[i] = ':'.join(fields)
++                break
++        else:
++            raise ValueError('no sysadmin group in ' + path)
++        # Written in place: the file keeps its owner and mode.
++        with open(path, 'w') as fp:
++            fp.write('\n'.join(lines) + '\n')
++
+     def copy_generated_files(self, login, uid, gid):
+         '''ICT - copy generated files from /jack to user home
+         '''
+@@ -2410,7 +2432,8 @@
+             pf = PasswordFile(self.basedir)
+             ru = pf.getuser('root')
+             ru['password'] = newpw
+-            if expire:
++            # An expired password would also stop root's scheduled jobs.
++            if expire and newpw != 'NP':
+                 ru['lastchg'] = 0
+             pf.setvalue(ru)
+             pf.writefile()

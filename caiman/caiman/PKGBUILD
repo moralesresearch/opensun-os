@@ -26,16 +26,20 @@ _raw="https://raw.githubusercontent.com/illumos/illumos-gate/$_gate/$_u/src"
 source=("slim_source-$_commit.tar.gz::https://codeload.github.com/OpenIndiana/slim_source/tar.gz/$_commit"
         # Not installed on every illumos system; used only where missing.
         "$_raw/lib/libbe/common/libbe.h" "$_raw/lib/libima/common/ima.h"
-        "$_raw/lib/libinstzones/hdrs/instzones_api.h" "$_raw/head/libzonecfg.h")
+        "$_raw/lib/libinstzones/hdrs/instzones_api.h" "$_raw/head/libzonecfg.h"
+        "$_raw/lib/libbrand/common/libbrand.h"
+        'libc_crypt.py')
 sha256sums=('707ed5b4a912c69654456875d47e0d9782323471ce91c610706f802169cbe1a4'
             '4040c70a6aa405d46154fad314a1875c242a1757fa84e5907bac598afd24bdc1'
             'c0d426cde117259cc6e080fa2a019ce74eef1f7ba413302c13bb4cd557da700f'
             '33d1f5770530e2647c7842611a1ee4a637a6e598d4e7dd5aa2a54a7d028f79f6'
-            'b2a9d01378432b8898aed1d642f941461d51a684af98cad574aef706c011f31a')
+            'b2a9d01378432b8898aed1d642f941461d51a684af98cad574aef706c011f31a'
+            '4bc187f7f0259131201cb7a1a7b35af41c70eb67921ab92582904a6fb0fe41bb'
+            'SKIP')
 _lib=/usr/lib/caiman
 
 prepare() {
-    mkdir -p gate && cp libbe.h ima.h instzones_api.h libzonecfg.h gate/
+    mkdir -p gate && cp libbe.h ima.h instzones_api.h libzonecfg.h libbrand.h gate/
     cd "slim_source-$_commit/$_u/src"
     # Our folder in place of /sbin, /usr/snadm and Python's own.
     grep -rlE '/sbin/(install-finish|mkmenu)|/opt/install-test/bin|admin/transfermod\.h|/share/(text-install|install)/' \
@@ -45,6 +49,27 @@ prepare() {
             -e "s#/opt/install-test/bin#$_lib#g" \
             -e "s#/$_u/include/admin/transfermod\.h#$_lib/transfermod.h#g" \
             -e "s#/$_u/share/\(text-install\|install\)/#$_lib/\1/#g"
+    # Python 3.13: no crypt or six; and our folder for the modules, both in
+    # the programs and where the engine starts Python itself.
+    sed -i 's/^import crypt$/from osol_install import libc_crypt as crypt/' lib/install_utils/install_utils.py
+    sed -i -e '/^import six$/d' -e 's/six\.itervalues(\(.*\)):$/\1.values():/' lib/install_utils/cfgfiles.py
+    grep -rl 'logging\.warn(' cmd/text-install | xargs sed -i 's/logging\.warn(/logging.warning(/'
+    cp ../../../libc_crypt.py lib/install_utils/
+    sed -i "s|^\([[:space:]]*\)Py_Initialize();|&\n\1PyRun_SimpleString(\"import sys; sys.path.insert(0, '$_lib')\");|" \
+        lib/libtransfer_pymod/libtransfer.c
+    local f
+    for f in cmd/slim-install/finish/install-finish cmd/text-install/osol_install/text_install/text_install.py \
+        cmd/install-tools/Manifest{Read,Serv}.py; do
+        sed -i "1c\\
+#!/usr/bin/python3\\
+import sys\\
+sys.path.insert(0, '$_lib')" $f
+    done
+    # errno is a macro in threaded programs, so not a name for a parameter.
+    sed -i 's/om_set_error(int16_t errno)/om_set_error(int16_t value)/' lib/liborchestrator/orchestrator_api.h
+    # No root password at all would let anyone sign in as root. "NP", unlike
+    # the lock mark "*LK*", still lets root's own scheduled jobs run.
+    sed -i '/OM_DEFAULT_ROOT_PASSWORD/s/""/"NP"/' lib/liborchestrator/orchestrator_api.h
 }
 
 _so() {   # _so NAME LIBRARIES... : one shared library from build/NAME/*.o
@@ -54,20 +79,25 @@ _so() {   # _so NAME LIBRARIES... : one shared library from build/NAME/*.o
     ln -sf $n.so.1 build/$n.so
 }
 
+_py() {   # _py NAME LIBRARIES... : a Python module from build/py-NAME/*.o
+    local n=$1; shift
+    gcc -m64 -shared -o build/python/$n.so build/py-$n/*.o -Lbuild -R$_lib $LDFLAGS "$@" -lc
+}
+
 _cc() {   # _cc NAME FILES... : compile into build/NAME
     local n=$1 f; shift; mkdir -p build/$n
     for f; do
         gcc $CPPFLAGS $CFLAGS -std=gnu99 -fPIC -pthread -Di386 -D_REENTRANT -w \
             -Werror=implicit-function-declaration -Werror=int-conversion \
-            -I$(dirname $f) -Ilib/liblogsvc -Ilib/libtd -Ilib/libti -Ilib/libict -Ilib/libtransfer \
-            $_py -idirafter ../../../gate -c $f -o build/$n/$(basename $f .c).o || _bad=1
+            -I$(dirname $f) -Ilib/liblogsvc -Ilib/libtd -Ilib/libti -Ilib/libict -Ilib/libtransfer -Ilib/liborchestrator \
+            $_inc -idirafter ../../../gate -c $f -o build/$n/$(basename $f .c).o || _bad=1
     done
 }
 
 build() {
     cd "slim_source-$_commit/$_u/src"
-    local _py _bad= L=lib m
-    _py=$(python3.13-config --includes)
+    local _inc _bad= L=lib m
+    _inc=$(python3.13-config --includes)
     _cc liblogsvc $L/liblogsvc/ls_main.c
     _cc libtd $L/libtd/{td_mg,td_be,td_version,td_mountall,td_util,td_dd,td_iscsi,test_td}.c
     _cc libti $L/libti/{ti_mg,ti_bem,ti_dm,ti_zfm,ti_dcm}.c
@@ -85,12 +115,37 @@ build() {
     _so libtransfer -lnvpair -llogsvc $P
     _so libict -lnvpair -llogsvc -ltransfer -lti -lzfs
     _so liborchestrator -ltd -lnvpair -lict -llogsvc -ltransfer -lti -lzoneinfo
+    # Python's way into them. libtransfer is both kinds at once.
+    mkdir -p build/python
+    _py libti -lti -lnvpair
+    _py liblogsvc -llogsvc -lnvpair
+    _py libzoneinfo -lzoneinfo
+    _py tgt -ltd -lti -lnvpair
+    local t
+    for t in listcd listusb; do gcc $LDFLAGS -o build/$t build/tools/$t.o -ladm -lnvpair -ldevinfo; done
+    gcc $LDFLAGS -Lbuild -R$_lib -o build/ict_test build/tools/ict_test.o -lict -llogsvc -lti -ltransfer -lnvpair
+    gcc $LDFLAGS -Lbuild -R$_lib -o build/test_td build/tools/tdmgtst.o -ltd -llogsvc -lnvpair
+    gcc $LDFLAGS -Lbuild -R$_lib -o build/test_ti build/tools/test_ti.o -lti -llogsvc -lnvpair
 }
 
 package() {
     cd "slim_source-$_commit/$_u/src"
-    local d="$pkgdir$_lib"
-    install -d "$d"
-    cp -P build/*.so* "$d/"
+    local d="$pkgdir$_lib" t
+    install -d "$d/osol_install"
+    cp -P build/*.so* build/{listcd,listusb,ict_test,test_td,test_ti} "$d/"
+    install -m755 cmd/slim-install/finish/{install-finish,mkmenu} "$d/"
     install -m644 lib/libtransfer/transfermod.h "$d/"
+    install -Dm644 -t "$pkgdir/usr/include/caiman" lib/liborchestrator/orchestrator_api.h
+    install -m644 lib/install_utils/*.py lib/libtransfer/*.py lib/libict_pymod/ict.py \
+        lib/libti_pymod/ti_defs.py lib/libtarget_pymod/tgt_utils.py "$d/osol_install/"
+    install -m755 build/python/*.so "$d/osol_install/"
+    # The same file, so that Python finds the copy the engine has loaded.
+    ln -s ../libtransfer.so.1 "$d/osol_install/libtransfer.so"
+    for t in profile text_install; do
+        install -Dm644 -t "$d/osol_install/$t" cmd/text-install/osol_install/$t/*.py
+    done
+    install -Dm755 cmd/text-install/osol_install/text_install/text_install.py "$pkgdir/usr/bin/text-install"
+    install -Dm644 -t "$d/text-install/help/C" cmd/text-install/helpfiles/*.txt
+    install -Dm644 -t "$d/install" lib/libict_pymod/sc_template.xml
+    install -Dm644 OPENSOLARIS.LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
 }

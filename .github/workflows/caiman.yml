@@ -30,4 +30,4 @@ jobs:
           usesh: true
           mem: 14336
           run: |
-            SUNPORT_OURS=../caiman bash sunport/run-ci.sh caiman
+            SUNPORT_OURS=../caiman bash sunport/run-ci.sh caiman opensun-gui-install

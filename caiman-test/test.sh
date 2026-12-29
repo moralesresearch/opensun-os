@@ -6,4 +6,26 @@ say() { echo "caiman: $*"; }
 ls -l /usr/include/{libbe,ima,instzones_api,libzonecfg,libzoneinfo,libfdisk,libdiskmgt}.h /usr/lib/lib{be,ima,instzones,diskmgt,zonecfg,zoneinfo}.so 2>&1 | sed 's/^/caiman: /'
 ls -l /usr/lib/64/lib{be,ima,instzones,diskmgt,zonecfg,zoneinfo}.so* 2>&1 | sed 's/^/caiman: /'
 P=/opt/opensun/lib/caiman; for l in $P/*.so.1; do ldd -r $l 2>&1 | grep -E 'not found' && say "$l"; done; ls -l $P
-rmformat -l 2>&1 | head; echo | format 2>&1 | head -20; lofiadm 2>&1 | head -3; pkg list | grep -E 'pkg:|python|loader|install' | head -20
+# Disks made of files: they appear as cXtYdZ like real ones.
+for i in 1 2; do mkfile -n 40g /var/tmp/disk$i; lofiadm -l -a /var/tmp/disk$i; done; devfsadm
+say "disks: $(lofiadm)"; echo | format 2>&1 | grep -A1 '^ *[0-9]\.'
+$P/test_td 2>&1 | head -20
+$P/test_td -d 2>&1 | tail -60
+python3.13 - "$P" <<'PY' 2>&1 | tail -30
+import sys
+sys.path.insert(0, sys.argv[1])
+import osol_install.liblogsvc, osol_install.libti, osol_install.libzoneinfo, osol_install.libtransfer
+import osol_install.ict, osol_install.transfer_mod, osol_install.tgt as tgt
+from osol_install.install_utils import crypt
+print('crypt', crypt.crypt('word', '$5$saltsalt$')[:12])
+for d in tgt.discover_target_data():
+    print('disk', d)
+import osol_install.text_install.disk_selection
+print('caiman: modules load')
+PY
+/opt/opensun/bin/text-install --help 2>&1 | head -20
+export DISPLAY=:99 XDG_DATA_DIRS=/opt/opensun/share:/opt/local/share
+W=/opt/opensun/bin/gui-install; ldd -r $W | grep -E 'not found|/caiman/'
+$W > results/logs/gui-install.txt 2>&1 & g=$!
+sleep 25; xwd -root -silent > /var/tmp/w.xwd && python3.13 xwd2png.py /var/tmp/w.xwd results/gui-welcome.png; kill $g; head -40 results/logs/gui-install.txt
+mv results/logs/gui-install.txt results/logs/gui-install.log; cat /tmp/install_log 2>/dev/null | head -40
