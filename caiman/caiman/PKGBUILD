@@ -27,7 +27,7 @@ source=("slim_source-$_commit.tar.gz::https://codeload.github.com/OpenIndiana/sl
         # Not installed on every illumos system; used only where missing.
         "$_raw/lib/libbe/common/libbe.h" "$_raw/lib/libima/common/ima.h"
         "$_raw/lib/libinstzones/hdrs/instzones_api.h" "$_raw/head/libzonecfg.h"
-        "$_raw/lib/libbrand/common/libbrand.h"
+        "$_raw/lib/libbrand/common/libbrand.h" "$_raw/lib/libuutil/common/libuutil.h"
         'libc_crypt.py')
 sha256sums=('707ed5b4a912c69654456875d47e0d9782323471ce91c610706f802169cbe1a4'
             '4040c70a6aa405d46154fad314a1875c242a1757fa84e5907bac598afd24bdc1'
@@ -35,11 +35,12 @@ sha256sums=('707ed5b4a912c69654456875d47e0d9782323471ce91c610706f802169cbe1a4'
             '33d1f5770530e2647c7842611a1ee4a637a6e598d4e7dd5aa2a54a7d028f79f6'
             'b2a9d01378432b8898aed1d642f941461d51a684af98cad574aef706c011f31a'
             '4bc187f7f0259131201cb7a1a7b35af41c70eb67921ab92582904a6fb0fe41bb'
+            '2fd29bc7996c1f751f32c1fd2f267edcbdfd27c619c3e516b946ffcb24ae2e84'
             'SKIP')
 _lib=/usr/lib/caiman
 
 prepare() {
-    mkdir -p gate && cp libbe.h ima.h instzones_api.h libzonecfg.h libbrand.h gate/
+    mkdir -p gate && cp libbe.h ima.h instzones_api.h libzonecfg.h libbrand.h libuutil.h gate/
     cd "slim_source-$_commit/$_u/src"
     # Our folder in place of /sbin, /usr/snadm and Python's own.
     grep -rlE '/sbin/(install-finish|mkmenu)|/opt/install-test/bin|admin/transfermod\.h|/share/(text-install|install)/' \

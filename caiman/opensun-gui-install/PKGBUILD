@@ -3,7 +3,7 @@
 # OpenSun OS 1.x's installer windows (from OpenSolaris) on Caiman's own
 # engine, in place of 1.x's stand-in for Linux.
 pkgname=opensun-gui-install
-_commit=
+_commit=0b7cb51365fb602fca74446d3500af5add75becd
 pkgver=1.0.0
 pkgrel=6
 pkgdesc="OpenSun OS graphical installer"
@@ -17,7 +17,7 @@ source=("voltos-$_commit.tar.gz::https://codeload.github.com/abdonmorales/voltos
 sha256sums=('80eb88d49b7ca4b1f10f0cbec4b17826dc301bf5cd3e47a4edb277eb4747f42e' 'SKIP')
 
 prepare() {
-    cd "voltos-$_commit/packages/opensun-gui-install/gui-install"
+    cd "voltOS-$_commit/packages/opensun-gui-install/gui-install"
     rm compat/orchestrator-linux.c compat/zoneinfo-linux.c compat/libzoneinfo.h
     cp ../../../../orchestrator_api.h compat/orchestrator_api.h
     # Root has no password and nobody can sign in as it. "NP", unlike the
@@ -53,13 +53,13 @@ PY
 }
 
 build() {
-    cd "voltos-$_commit/packages/opensun-gui-install/gui-install"
+    cd "voltOS-$_commit/packages/opensun-gui-install/gui-install"
     meson setup --prefix=/usr --buildtype=plain -Dgtk=2 build
     meson compile -C build
 }
 
 package() {
-    cd "voltos-$_commit/packages/opensun-gui-install"
+    cd "voltOS-$_commit/packages/opensun-gui-install"
     meson install -C gui-install/build --destdir "$pkgdir"
     install -Dm644 voltos-installer.desktop "$pkgdir/usr/share/applications/voltos-installer.desktop"
     install -Dm644 gui-install/LICENSE.CDDL "$pkgdir/usr/share/licenses/$pkgname/LICENSE.CDDL"

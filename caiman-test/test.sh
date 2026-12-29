@@ -24,8 +24,9 @@ import osol_install.text_install.disk_selection
 print('caiman: modules load')
 PY
 /opt/opensun/bin/text-install --help 2>&1 | head -20
+pkgin -y install xwd >/dev/null 2>&1
 export DISPLAY=:99 XDG_DATA_DIRS=/opt/opensun/share:/opt/local/share
 W=/opt/opensun/bin/gui-install; ldd -r $W | grep -E 'not found|/caiman/'
 $W > results/logs/gui-install.txt 2>&1 & g=$!
-sleep 25; xwd -root -silent > /var/tmp/w.xwd && python3.13 xwd2png.py /var/tmp/w.xwd results/gui-welcome.png; kill $g; head -40 results/logs/gui-install.txt
+sleep 25; /opt/local/bin/xwd -root -silent > /var/tmp/w.xwd && python3.13 xwd2png.py /var/tmp/w.xwd results/gui-welcome.png; kill $g; head -40 results/logs/gui-install.txt
 mv results/logs/gui-install.txt results/logs/gui-install.log; cat /tmp/install_log 2>/dev/null | head -40
