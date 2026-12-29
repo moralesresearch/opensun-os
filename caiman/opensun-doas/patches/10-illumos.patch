@@ -80,7 +80,7 @@ diff -ruN a/libopenbsd/readpassphrase.c b/libopenbsd/readpassphrase.c
  # define TCSASOFT 0
 diff -ruN a/pam.c b/pam.c
 --- a/pam.c	2022-02-21 21:01:30.000000000 +0000
-+++ b/pam.c	2026-12-29 20:07:50.303924951 +0000
++++ b/pam.c	2026-12-29 20:38:08.857808683 +0000
 @@ -286,7 +286,7 @@
  		    "\rdoas (%.32s@%.32s) password: ", myname, host);
  
@@ -90,8 +90,14 @@ diff -ruN a/pam.c b/pam.c
  		if (ret != PAM_SUCCESS) {
  			pamcleanup(ret, sess, cred);
  			syslog(LOG_AUTHPRIV | LOG_NOTICE, "failed auth for %s", myname);
-@@ -319,10 +319,16 @@
+@@ -315,14 +315,22 @@
+ 	ret = pam_setcred(pamh, PAM_REINITIALIZE_CRED);
+ 	if (ret != PAM_SUCCESS)
+ 		warn("pam_setcred(?, PAM_REINITIALIZE_CRED): %s", pam_strerror(pamh, ret));
++#ifndef __sun	/* su(8) leaves them too; for root, pam_dhkeys refuses to remove any */
+ 	else
  		cred = 1;
++#endif
  
  	/* open session */
 +	/*

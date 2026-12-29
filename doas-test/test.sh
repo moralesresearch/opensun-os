@@ -10,8 +10,8 @@ ls -l $P/bin/{doas,sudo} /etc/doas.conf; ldd $P/bin/doas; ldd -r $P/bin/doas | g
 for u in alice bob carol dave; do useradd -m -d /var/tmp/$u -s /bin/bash $u; done
 usermod -G sysadmin alice; usermod -G sysadmin carol
 h=$(openssl passwd -5 'Correct-Horse-7')
-# illumos sed has no \| in patterns
-sed "s|^alice:[^:]*:|alice:$h:|; s|^bob:[^:]*:|bob:$h:|; s|^carol:[^:]*:|carol::|" /etc/shadow > /var/tmp/sh; cat /var/tmp/sh > /etc/shadow; rm /var/tmp/sh
+# illumos sed has no \| in patterns. dave has no password, like the live user.
+sed "s|^alice:[^:]*:|alice:$h:|; s|^bob:[^:]*:|bob:$h:|; s|^carol:[^:]*:|carol::|; s|^dave:[^:]*:|dave:NP:|" /etc/shadow > /var/tmp/sh; cat /var/tmp/sh > /etc/shadow; rm /var/tmp/sh
 printf 'auth.debug;authpriv.debug\t/var/log/auth-test\n' >> /etc/syslog.conf; touch /var/log/auth-test
 for i in default rsyslog; do svcadm restart svc:/system/system-log:$i 2>/dev/null; done; sleep 2
 python3.13 $T/test.py; rc=$?
