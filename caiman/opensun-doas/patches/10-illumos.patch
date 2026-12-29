@@ -1,6 +1,6 @@
 diff -ruN a/configure b/configure
 --- a/configure	2022-02-21 21:01:30.000000000 +0000
-+++ b/configure	2026-12-29 20:07:50.301771336 +0000
++++ b/configure	2026-12-29 20:14:07.888676903 +0000
 @@ -124,6 +124,9 @@
  	darwin)
  		: ${BINGRP:=wheel}
@@ -11,6 +11,15 @@ diff -ruN a/configure b/configure
  esac
  
  : ${PREFIX:=/usr/local}
+@@ -162,7 +165,7 @@
+ # Make sure to disable --as-needed for CC tests.
+ 
+ case "$OS" in
+-	darwin) ;;
++	darwin|sunos) ;;
+ 	*) XCC="$XCC -Wl,--no-as-needed" ;;
+ esac
+ 
 diff -ruN a/doas.c b/doas.c
 --- a/doas.c	2022-02-21 21:01:30.000000000 +0000
 +++ b/doas.c	2026-12-29 20:07:50.301968546 +0000

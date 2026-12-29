@@ -23,7 +23,7 @@ build() {
     CC='gcc -m64' ./configure --prefix=/usr --sysconfdir=/etc --with-pam --without-shadow --without-timestamp
     cat config.mk config.h
     grep -q -- -lpam config.mk
-    gmake CC='gcc -m64' YACC='bison -y'
+    CFLAGS+=' -Werror=implicit-function-declaration' gmake CC='gcc -m64' YACC='bison -y'
 }
 
 package() {

@@ -4,6 +4,7 @@
 # doas on illumos: who may become root, and what is left of who asked. Runs in
 # SunPort's after.sh place.
 P=/opt/opensun; T=../doas-test
+[ -x $P/bin/doas ] || { echo "doas: FAILED to build"; exit 1; }
 chown root:root $P/bin/doas /etc/doas.conf; chmod 4555 $P/bin/doas; chmod 400 /etc/doas.conf
 ls -l $P/bin/{doas,sudo} /etc/doas.conf; ldd $P/bin/doas; ldd -r $P/bin/doas | grep 'not found'; getent group sysadmin
 for u in alice bob carol dave; do useradd -m -d /var/tmp/$u -s /bin/bash $u; done
