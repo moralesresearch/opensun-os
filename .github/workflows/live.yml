@@ -31,7 +31,6 @@ jobs:
           git clone -q https://github.com/abdonmorales/voltos && git -C voltos checkout -q "$RECIPES"
           rm -rf ours; cp -r packages/recipes ours; cp -r caiman/* ours/
           printf "#!/bin/bash\nbash ../live/build.sh\n" > sunport/after.sh; chmod +x sunport/after.sh
-          sed -i "s/^SENSITIVE = {.*/&\n    'opensun-doas': 'runs commands as root',/" sunport/sunport.py; grep -A1 "^SENSITIVE" sunport/sunport.py
           df -h / /mnt
       - uses: actions/download-artifact@v4
         with:

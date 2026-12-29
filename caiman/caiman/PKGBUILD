@@ -43,12 +43,12 @@ prepare() {
     mkdir -p gate && cp libbe.h ima.h instzones_api.h libzonecfg.h libbrand.h libuutil.h gate/
     cd "slim_source-$_commit/$_u/src"
     # Our folder in place of /sbin, /usr/snadm and Python's own.
-    grep -rlE '/sbin/(install-finish|mkmenu)|/opt/install-test/bin|admin/transfermod\.h|/share/(text-install|install)/' \
+    grep -rlE '/sbin/(install-finish|mkmenu)|/opt/install-test/bin|admin/(transfermod|ti_api)\.h|/share/(text-install|install)/' \
         lib cmd/text-install cmd/slim-install/finish |
         xargs sed -i -e "s#/sbin/install-finish#$_lib/install-finish#g" \
             -e "s#/sbin/mkmenu#$_lib/mkmenu#g" \
             -e "s#/opt/install-test/bin#$_lib#g" \
-            -e "s#/$_u/include/admin/transfermod\.h#$_lib/transfermod.h#g" \
+            -e "s#/$_u/include/admin/\(transfermod\|ti_api\)\.h#$_lib/\1.h#g" \
             -e "s#/$_u/share/\(text-install\|install\)/#$_lib/\1/#g"
     # illumos's own Python folder holds libbe_py, its boot environment module.
     # Python 3.13: no crypt or six; and our folder for the modules, both in
@@ -142,7 +142,7 @@ package() {
     install -d "$d/osol_install"
     cp -P build/*.so* build/{listcd,listusb,ict_test,test_td,test_ti} "$d/"
     install -m755 cmd/slim-install/finish/{install-finish,mkmenu} "$d/"
-    install -m644 lib/libtransfer/transfermod.h "$d/"
+    install -m644 lib/libtransfer/transfermod.h lib/libti/ti_api.h "$d/"
     install -Dm644 -t "$pkgdir/usr/include/caiman" lib/liborchestrator/orchestrator_api.h
     install -m644 lib/install_utils/*.py lib/libtransfer/*.py lib/libict_pymod/ict.py \
         lib/libti_pymod/ti_defs.py lib/libtarget_pymod/tgt_utils.py "$d/osol_install/"

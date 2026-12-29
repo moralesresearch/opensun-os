@@ -31,3 +31,5 @@ W=/opt/opensun/bin/gui-install; ldd -r $W | grep -E 'not found|/caiman/'
 $W > results/logs/gui-install.txt 2>&1 & g=$!
 sleep 25; /opt/local/bin/xwd -root -silent > /var/tmp/w.xwd && python3.13 xwd2png.py /var/tmp/w.xwd results/gui-welcome.png; kill $g; head -40 results/logs/gui-install.txt
 mv results/logs/gui-install.txt results/logs/gui-install.log; cat /tmp/install_log 2>/dev/null | head -40
+# What the image is made with loads
+cd /var/tmp && PYTHONPATH=/opt/opensun/lib/caiman python3.13 -W ignore -c 'import osol_install.ti_defs, osol_install.transfer_defs, osol_install.finalizer, osol_install.ManifestServ; print("caiman: image modules load")'
