@@ -25,7 +25,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 300
     env:  # the SunPort commit to build with
-      SUNPORT: c72bf2a15c5d97d147ca9cd6d9d6db6b3e30de1d7834b21b0e9de7286daea147
+      SUNPORT: b375a77c8a46f53ba617760205c0010d90896ad8ca033da53da48c6078681c87
     steps:
       # Plain git: actions/checkout fails here (this repository's objects are SHA-256).
       - run: |
@@ -35,6 +35,7 @@ jobs:
           git -C sunport checkout -q "$SUNPORT"
           # Temporary: this file is part of every build key, and only its license header changed.
           git -C sunport checkout -q 9392b7b0784a1982c7bc1e9dca323039e30b24e9da3e0f778d3c1646f96e5a1c -- run-recipe.sh
+          git -C sunport checkout -q c72bf2a15c5d97d147ca9cd6d9d6db6b3e30de1d7834b21b0e9de7286daea147 -- sunport.py
       # The recipes are still 1.x's; a package moves here when it is ported.
       - uses: actions/checkout@v4
         with:
