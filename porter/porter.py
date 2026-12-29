@@ -157,8 +157,22 @@ class Port:
                         self.tree_diff += ''.join(difflib.unified_diff(old.splitlines(1), new.splitlines(1), 'a/' + n, 'b/' + n, n=1))
 
     def patches(self):
-        """Source patches kept in packages/PKG/patches/, applied after prepare()."""
+        """Source patches kept in packages/PKG/patches/, applied after prepare():
+        ordinary .patch files, or .sed scripts whose first line names the file."""
         done = []
+        for f in sorted(glob.glob(f'{HERE}/../packages/{self.name}/patches/*.sed')):
+            target = re.match(r'# file: (\S+)', open(f).read()).group(1)
+            for p in glob.glob(f'{self.src}/*/{target}'):
+                old = open(p, errors='surrogateescape').read()
+                sh(['gsed', '-i', '-f', f, p])
+                new = open(p, errors='surrogateescape').read()
+                if new != old:
+                    n = os.path.relpath(p, self.src)
+                    self.tree_diff += ''.join(difflib.unified_diff(old.splitlines(1), new.splitlines(1), 'a/' + n, 'b/' + n))
+                    done.append(os.path.basename(f))
+                    break
+            else:
+                raise RuntimeError(f'{f} changes nothing')
         for f in sorted(glob.glob(f'{HERE}/../packages/{self.name}/patches/*.patch')):
             for d in sorted(glob.glob(self.src + '/*/')):
                 r = sh(['gpatch', '-p1', '--forward', '--dry-run', '-i', f], cwd=d)
@@ -237,9 +251,23 @@ class Port:
         self.log += '\n===== pkgin\n' + out[-1500:]
         return set(names) <= self.repo.installed
 
+    def runtime(self, deps):
+        """Run-time dependencies, by who provides them on illumos."""
+        out = dict(ours=[], pkgsrc=[], base=[], missing=[])
+        for d in dict.fromkeys(re.split('[<>=]', x)[0] for x in deps.split()):
+            if os.path.exists(f'{self.args.recipes}/{d}/PKGBUILD'):
+                out['ours'].append(d)
+                continue
+            kind, names = self.repo.lookup(d)
+            if kind == 'pkgsrc':
+                out['pkgsrc'] += names
+            else:
+                out['base' if kind == 'base' else 'missing'].append(d)
+        return out
+
     def key(self):
         """Names this build: recipe, our patches and the builds it depends on."""
-        h = hashlib.sha256()
+        h = hashlib.sha256(open(HERE + '/run-recipe.sh', 'rb').read())
         for f in sorted(glob.glob(self.recipe + '/*') + glob.glob(f'{HERE}/../packages/{self.name}/patches/*')):
             if os.path.isfile(f):
                 h.update(os.path.basename(f).encode() + open(f, 'rb').read())
@@ -269,7 +297,7 @@ class Port:
         d = f'{self.args.out}/changes/{self.name}.diff'
         if os.path.exists(d):
             shutil.copy(d, c + '.diff')
-        json.dump(res, open(c + '.json', 'w'))
+        json.dump(dict(res, key=self.args.keys[self.name]), open(c + '.json', 'w'), indent=1)
 
     def excerpt(self, out):
         lines = out.splitlines()
@@ -281,9 +309,11 @@ class Port:
     def run(self):
         res = dict(name=self.name, attempts=0, status='', deps_missing=[], stand_ins=[], tests=None, linux_only=[])
         info = sh(['bash', HERE + '/run-recipe.sh', 'info', self.recipe, '/x', '/x']).stdout
-        res['version'] = re.search(r'pkgver=(.*)', info).group(1)
+        meta = dict(l.split('=', 1) for l in info.splitlines() if '=' in l)
+        res['version'], res['meta'] = meta['pkgver'], {k: meta[k] for k in ('pkgrel', 'pkgdesc', 'url', 'license')}
+        res['runtime'] = self.runtime(meta['rundepends'])
         self.ours = set()
-        for d in dict.fromkeys(re.split('[<>=]', x)[0] for x in re.search(r'depends=(.*)', info).group(1).split()):
+        for d in dict.fromkeys(re.split('[<>=]', x)[0] for x in re.search(r'^depends=(.*)', info, re.M).group(1).split()):
             if os.path.exists(f'{self.args.recipes}/{d}/PKGBUILD'):
                 self.ours.add(d)
             if self.args.state.get(d) == 'ok':
@@ -342,7 +372,7 @@ class Port:
         return res
 
     def changes(self):
-        if not self.applied and not glob.glob(f'{HERE}/../packages/{self.name}/patches/*.patch'):
+        if not self.applied and not glob.glob(f'{HERE}/../packages/{self.name}/patches/*'):
             return
         with open(f'{self.args.out}/changes/{self.name}.diff', 'w') as f:
             for a in self.applied:
@@ -392,7 +422,7 @@ def order(names, recipes):
             return
         seen.add(n)
         info = sh(['bash', HERE + '/run-recipe.sh', 'info', f'{recipes}/{n}', '/x', '/x']).stdout
-        for d in re.search(r'depends=(.*)', info).group(1).split():
+        for d in re.search(r'^depends=(.*)', info, re.M).group(1).split():
             d = re.split('[<>=]', d)[0]
             if os.path.exists(f'{recipes}/{d}/PKGBUILD'):
                 visit(d)
@@ -429,6 +459,10 @@ for n in todo:
     if r['status'] in ('failed', 'blocked'):
         print('    missing:', r['deps_missing'], '\n    ' + r['error'][-1800:].replace('\n', '\n    '), flush=True)
     json.dump(results, open(args.out + '/results.json', 'w'), indent=1)
+# What the build hands over: only this run's packages, in build order.
+built = [r['name'] for r in results if args.state[r['name']] == 'ok']
+json.dump([dict(name=n, key=args.keys[n], files=f'{n}-{args.keys[n]}.tgz', info=f'{n}-{args.keys[n]}.json') for n in built],
+          open(HERE + '/cache/index.json', 'w'), indent=1)
 with open(args.out + '/report.md', 'w') as f:
     f.write('| Package | Version | Result | Tries | Seconds | Fixes | Tests | Review |\n|---|---|---|---|---|---|---|---|\n')
     for r in results:

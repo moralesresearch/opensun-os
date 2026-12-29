@@ -3,6 +3,7 @@ import re
 from rules import RULES
 S = {
  'ld-gnu-flag-src': "ld: fatal: unrecognized option '--gc-sections'", 'undeclared': "error: 'ACCESSPERMS' undeclared (first use",
+ 'extensions': "error: 'M_PI' undeclared (first use",
  'sh-local': "./autogen.sh[30]: .[100]: local: not found [No such file", 'glib-gir': "Couldn't find include 'Gio-2.0.gir' (search",
  'am-nls': "error: undefined or overquoted macro: AM_NLS",
  'ld-as-needed': "ld: fatal: unrecognized option '--as-needed'",

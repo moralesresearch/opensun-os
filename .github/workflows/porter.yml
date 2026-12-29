@@ -24,7 +24,10 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 300
     steps:
-      - uses: actions/checkout@v4
+      # Plain git: actions/checkout fails here (this repository's objects are SHA-256).
+      - run: |
+          git clone -q "https://github.com/$GITHUB_REPOSITORY" .
+          git checkout -q "$GITHUB_SHA"
       # The recipes are still 1.x's; a package moves here when it is ported.
       - uses: actions/checkout@v4
         with:
@@ -54,3 +57,9 @@ jobs:
         with:
           name: porter-results
           path: porter/results/
+      # For the package repository: files and metadata of every built package.
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: packages
+          path: porter/cache/

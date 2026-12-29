@@ -80,6 +80,8 @@ RULES = [
  dict(id='proto', re=r"error: implicit declaration of function '(%s)'" % PROTO, header=True, why='prototype not included on illumos'),
  dict(id='undeclared', re=r"error: '(%s)' (?:undeclared|was not declared)" % '|'.join(UNDECLARED), undeclared=True,
       why='defined elsewhere, or not at all, on illumos'),
+ dict(id='extensions', re=r"error: '(%s)' (?:undeclared|was not declared)" % '|'.join(k for k, v in UNDECLARED.items() if v[0] != '='),
+      env=('CPPFLAGS', '-D__EXTENSIONS__'), why='the header hides it from strict code (-ansi, _XOPEN_SOURCE)'),
  dict(id='sh-local', re=r"autogen\.sh\[\d+\].*local: not found", recipe=(r"(?<![\w/ ] )(\s)\./autogen\.sh", r'\1bash ./autogen.sh'),
       why='the script needs bash; /bin/sh is ksh93'),
  dict(id='glib-gir', re=r"Couldn't find include 'G\w+-2\.0\.gir'", dep=['glib2-introspection'], why='glib introspection data is packaged separately'),
