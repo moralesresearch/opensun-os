@@ -1,0 +1,327 @@
+diff -ruN a/packages/opensun-gui-install/gui-install/compat/gtk-compat.h b/packages/opensun-gui-install/gui-install/compat/gtk-compat.h
+--- a/packages/opensun-gui-install/gui-install/compat/gtk-compat.h	2026-12-29 19:55:52.179829787 +0000
++++ b/packages/opensun-gui-install/gui-install/compat/gtk-compat.h	2026-12-29 19:55:52.281079540 +0000
+@@ -58,3 +58,18 @@
+ #endif /* GTK 3 */
+ 
+ #endif /* GTK_COMPAT_H */
++
++/* Two GTK 3 names that the time zone map uses */
++#if !GTK_CHECK_VERSION(3, 0, 0)
++static inline int
++gtk_widget_get_allocated_width(GtkWidget *w)
++{
++	return (w->allocation.width);
++}
++
++static inline int
++gtk_widget_get_allocated_height(GtkWidget *w)
++{
++	return (w->allocation.height);
++}
++#endif
+diff -ruN a/packages/opensun-gui-install/gui-install/help/FINISH_PANEL.txt b/packages/opensun-gui-install/gui-install/help/FINISH_PANEL.txt
+--- a/packages/opensun-gui-install/gui-install/help/FINISH_PANEL.txt	2026-12-29 19:55:52.179884105 +0000
++++ b/packages/opensun-gui-install/gui-install/help/FINISH_PANEL.txt	2026-12-29 19:55:52.308007990 +0000
+@@ -3,6 +3,6 @@
+ 
+ OpenSun OS is installed. Select Reboot, and remove the installation medium when the computer restarts.
+ 
+-The computer starts ZFSBootMenu, which starts OpenSun OS after a short countdown. Press Escape during the countdown to choose another boot environment or a snapshot.
++The computer shows the boot menu, which starts OpenSun OS after a short countdown. Press a key during the countdown to choose another boot environment.
+ 
+ To review what the installer did, select the installation log.
+diff -ruN a/packages/opensun-gui-install/gui-install/help/INSTALL_DISK_PANEL.txt b/packages/opensun-gui-install/gui-install/help/INSTALL_DISK_PANEL.txt
+--- a/packages/opensun-gui-install/gui-install/help/INSTALL_DISK_PANEL.txt	2026-12-29 19:55:52.179897449 +0000
++++ b/packages/opensun-gui-install/gui-install/help/INSTALL_DISK_PANEL.txt	2026-12-29 19:55:52.308757391 +0000
+@@ -5,6 +5,8 @@
+ 
+ OpenSun OS needs a disk of at least 16 GB; 32 GB or more is recommended, so there is room for boot environments and snapshots.
+ 
+-CAUTION: The whole disk is erased. OpenSun OS creates a new GPT partition table with an EFI system partition and a ZFS pool (zroot) on the rest of the disk. Other operating systems and data on the disk are removed.
++Use the whole disk: everything on the disk is erased. OpenSun OS creates a ZFS pool (rpool) on it, which starts on computers with UEFI firmware and with BIOS.
+ 
+-OpenSun OS installs on computers that start with UEFI firmware.
++Partition the disk: OpenSun OS is installed in one Solaris partition, and the other partitions stay as they are. This works only on disks with an MBR partition table, on computers that start with BIOS.
++
++CAUTION: Everything on the disk or partition you choose is erased.
+diff -ruN a/packages/opensun-gui-install/gui-install/help/INSTALL_FAILURE_PANEL.txt b/packages/opensun-gui-install/gui-install/help/INSTALL_FAILURE_PANEL.txt
+--- a/packages/opensun-gui-install/gui-install/help/INSTALL_FAILURE_PANEL.txt	2026-12-29 19:55:52.179907494 +0000
++++ b/packages/opensun-gui-install/gui-install/help/INSTALL_FAILURE_PANEL.txt	2026-12-29 19:55:52.307872124 +0000
+@@ -1,6 +1,6 @@
+ Installation Failed
+ 
+ 
+-The installation did not complete. Select the installation log to see what went wrong; the complete log is also in /var/log/voltos-install.log on the live system.
++The installation did not complete. Select the installation log to see what went wrong; the complete log is also in /tmp/install_log on the live system.
+ 
+ Disks other than the one you selected were not changed.
+diff -ruN a/packages/opensun-gui-install/gui-install/help/INSTALL_USERS_PANEL.txt b/packages/opensun-gui-install/gui-install/help/INSTALL_USERS_PANEL.txt
+--- a/packages/opensun-gui-install/gui-install/help/INSTALL_USERS_PANEL.txt	2026-12-29 19:55:52.179959107 +0000
++++ b/packages/opensun-gui-install/gui-install/help/INSTALL_USERS_PANEL.txt	2026-12-29 19:55:52.307747021 +0000
+@@ -7,6 +7,6 @@
+   Log-in name: the name you log in with. It must start with a lower-case letter and may contain lower-case letters, digits, "-" and "_".
+   User password: enter the password twice.
+ 
+-OpenSun OS has no root password: root cannot log in. The account created here administers the system with doas, for example "doas pacman -Syu".
++OpenSun OS has no root password: root cannot log in. The account created here administers the system with doas, for example "doas pkg update".
+ 
+ Computer name: the name of this computer on the network. It may contain letters, digits and "-".
+diff -ruN a/packages/opensun-gui-install/gui-install/help/WELCOME_PANEL.txt b/packages/opensun-gui-install/gui-install/help/WELCOME_PANEL.txt
+--- a/packages/opensun-gui-install/gui-install/help/WELCOME_PANEL.txt	2026-12-29 19:55:52.179971219 +0000
++++ b/packages/opensun-gui-install/gui-install/help/WELCOME_PANEL.txt	2026-12-29 19:55:52.308149666 +0000
+@@ -3,12 +3,12 @@
+ 
+ This installer puts OpenSun OS on a disk of this computer. It copies the live system you are running, so everything you see here is what gets installed, and no network connection is needed.
+ 
+-CAUTION: OpenSun OS is installed on a whole disk. Everything on the disk you choose is erased.
++CAUTION: Everything on the disk or partition you choose is erased.
+ 
+-OpenSun OS uses a ZFS file system with boot environments. Before every software update a snapshot of the system is taken, and the boot menu (ZFSBootMenu) can start any earlier boot environment or snapshot, so a bad update can always be undone.
++OpenSun OS uses a ZFS file system with boot environments. Before every software update a snapshot of the system is taken, and the boot menu can start any earlier boot environment, so a bad update can always be undone.
+ 
+ To view the help for any screen of this installer, select the Help button on that screen.
+ 
+-This installer does not upgrade an existing OpenSun OS installation. To update an installed system, run "doas pacman -Syu" on it.
++This installer does not upgrade an existing OpenSun OS installation. To update an installed system, run "doas pkg update" on it.
+ 
+ Note: You can end the installation on any screen up to Installation by selecting the Quit button.
+diff -ruN a/packages/opensun-gui-install/gui-install/help/license b/packages/opensun-gui-install/gui-install/help/license
+--- a/packages/opensun-gui-install/gui-install/help/license	2026-12-29 19:55:52.179991524 +0000
++++ b/packages/opensun-gui-install/gui-install/help/license	2026-12-29 19:55:52.308927517 +0000
+@@ -1,13 +1,11 @@
+ OpenSun OS is free software. The installed system is made of many programs,
+ each under its own licence; the licence of every package is in
+-/usr/share/licenses on the installed system.
++/opt/opensun/share/licenses on the installed system.
+ 
+ The main parts:
+ 
+-  - OpenSun OS's own packages and scripts: MIT licence.
+-  - The Linux kernel: GNU General Public License, version 2.
+-  - OpenZFS: Common Development and Distribution License (CDDL) 1.0.
+-  - ZFSBootMenu: MIT licence.
++  - OpenSun OS's own packages and scripts, illumos (the kernel and base
++    system) and ZFS: Common Development and Distribution License (CDDL) 1.0.
+   - The OpenSun desktop and most applications: GNU General Public License
+     and GNU Lesser General Public License.
+   - This installer: based on the OpenSolaris installer (Caiman) from Sun
+diff -ruN a/packages/opensun-gui-install/gui-install/meson.build b/packages/opensun-gui-install/gui-install/meson.build
+--- a/packages/opensun-gui-install/gui-install/meson.build	2026-12-29 19:55:52.180020663 +0000
++++ b/packages/opensun-gui-install/gui-install/meson.build	2026-12-29 19:55:52.281079540 +0000
+@@ -10,6 +10,10 @@
+ gmodule = dependency('gmodule-export-2.0')
+ cc = meson.get_compiler('c')
+ m = cc.find_library('m')
++# Caiman's engine
++engine_dir = get_option('prefix') / 'lib/caiman'
++engine = [cc.find_library('orchestrator', dirs: engine_dir),
++  cc.find_library('zoneinfo'), cc.find_library('nvpair')]
+ 
+ pkgdatadir = get_option('prefix') / get_option('datadir') / 'gui-install'
+ conf = configuration_data()
+@@ -31,8 +35,6 @@
+ 
+ sources = files(
+   'compat/glade-compat.c',
+-  'compat/orchestrator-linux.c',
+-  'compat/zoneinfo-linux.c',
+   'src/callbacks.c',
+   'src/confirmation-screen.c',
+   'src/datetimezone-screen.c',
+@@ -55,7 +57,8 @@
+ 
+ executable('gui-install', sources,
+   include_directories: include_directories('.', 'compat', 'src'),
+-  dependencies: [gtk, gmodule, m],
++  dependencies: [gtk, gmodule, m] + engine,
++  build_rpath: engine_dir, install_rpath: engine_dir,
+   install: true)
+ 
+ install_data(
+diff -ruN a/packages/opensun-gui-install/gui-install/src/confirmation-screen.c b/packages/opensun-gui-install/gui-install/src/confirmation-screen.c
+--- a/packages/opensun-gui-install/gui-install/src/confirmation-screen.c	2026-12-29 19:55:52.180863516 +0000
++++ b/packages/opensun-gui-install/gui-install/src/confirmation-screen.c	2026-12-29 19:55:52.307362294 +0000
+@@ -450,11 +450,11 @@
+ 			gtk_widget_show(
+ 				MainWindow.ConfirmationWindow.accountvbox);
+ 
+-			/* VoltOS: root is locked; the user administers with sudo. */
++			/* VoltOS: root is locked; the user administers with doas. */
+ 			add_detail_hbox(
+ 				MainWindow.ConfirmationWindow.accountvbox,
+ 				FALSE, FALSE,
+-				_("Root Account: locked (use sudo)"), NULL);
++				_("Root Account: locked (use doas)"), NULL);
+ 
+ 			if (!InstallationProfile.loginname) {
+ 				add_detail_hbox(
+diff -ruN a/packages/opensun-gui-install/gui-install/src/confirmation.ui b/packages/opensun-gui-install/gui-install/src/confirmation.ui
+--- a/packages/opensun-gui-install/gui-install/src/confirmation.ui	2026-12-29 19:55:52.180890624 +0000
++++ b/packages/opensun-gui-install/gui-install/src/confirmation.ui	2026-12-29 19:55:52.300681597 +0000
+@@ -26,7 +26,7 @@
+ <!--*- mode: xml -*-->
+ <!-- Converted from libglade format by tools/glade2builder.py -->
+ <interface>
+-  <requires lib="gtk+" version="3.20" />
++  <requires lib="gtk+" version="2.24" />
+   <object class="GtkWindow" id="confirmationwindow">
+     <property name="visible">True</property>
+     <property name="title" translatable="yes">Confirmation</property>
+diff -ruN a/packages/opensun-gui-install/gui-install/src/date-time-zone.ui b/packages/opensun-gui-install/gui-install/src/date-time-zone.ui
+--- a/packages/opensun-gui-install/gui-install/src/date-time-zone.ui	2026-12-29 19:55:52.180908102 +0000
++++ b/packages/opensun-gui-install/gui-install/src/date-time-zone.ui	2026-12-29 19:55:52.291426973 +0000
+@@ -25,7 +25,7 @@
+ <!--*- mode: xml -*-->
+ <!-- Converted from libglade format by tools/glade2builder.py -->
+ <interface>
+-  <requires lib="gtk+" version="3.20" />
++  <requires lib="gtk+" version="2.24" />
+   <object class="GtkAdjustment" id="hourspinner_adjustment">
+     <property name="value">0</property>
+     <property name="lower">0</property>
+diff -ruN a/packages/opensun-gui-install/gui-install/src/failure.ui b/packages/opensun-gui-install/gui-install/src/failure.ui
+--- a/packages/opensun-gui-install/gui-install/src/failure.ui	2026-12-29 19:55:52.181122280 +0000
++++ b/packages/opensun-gui-install/gui-install/src/failure.ui	2026-12-29 19:55:52.299243089 +0000
+@@ -25,7 +25,7 @@
+ <!--*- mode: xml -*-->
+ <!-- Converted from libglade format by tools/glade2builder.py -->
+ <interface>
+-  <requires lib="gtk+" version="3.20" />
++  <requires lib="gtk+" version="2.24" />
+   <object class="GtkWindow" id="failurewindow">
+     <property name="visible">True</property>
+     <property name="title" translatable="yes">Failure</property>
+diff -ruN a/packages/opensun-gui-install/gui-install/src/gui-install.ui b/packages/opensun-gui-install/gui-install/src/gui-install.ui
+--- a/packages/opensun-gui-install/gui-install/src/gui-install.ui	2026-12-29 19:55:52.181161947 +0000
++++ b/packages/opensun-gui-install/gui-install/src/gui-install.ui	2026-12-29 19:55:52.307107671 +0000
+@@ -24,7 +24,7 @@
+ <!--*- mode: xml -*-->
+ <!-- Converted from libglade format by tools/glade2builder.py -->
+ <interface>
+-  <requires lib="gtk+" version="3.20" />
++  <requires lib="gtk+" version="2.24" />
+   <object class="GtkWindow" id="mainwindow">
+     <property name="border_width">12</property>
+     <property name="title" translatable="yes">OpenSun OS Installer</property>
+@@ -719,7 +719,7 @@
+             <property name="visible">True</property>
+             <property name="events">GDK_POINTER_MOTION_MASK | GDK_POINTER_MOTION_HINT_MASK | GDK_BUTTON_PRESS_MASK | GDK_BUTTON_RELEASE_MASK</property>
+             <property name="xalign">0</property>
+-            <property name="label" translatable="yes">This installer erases the disk you choose. To upgrade an existing OpenSun OS installation, use pacman (sudo pacman -Syu) on that system instead.</property>
++            <property name="label" translatable="yes">To upgrade an existing OpenSun OS 2 installation, use pkg (doas pkg update) on that system instead.</property>
+             <property name="wrap">True</property>
+             <property name="selectable">True</property>
+             <property name="width_chars">50</property>
+diff -ruN a/packages/opensun-gui-install/gui-install/src/installation-screen.c b/packages/opensun-gui-install/gui-install/src/installation-screen.c
+--- a/packages/opensun-gui-install/gui-install/src/installation-screen.c	2026-12-29 19:55:52.181255256 +0000
++++ b/packages/opensun-gui-install/gui-install/src/installation-screen.c	2026-12-29 19:55:52.280849347 +0000
+@@ -677,6 +677,18 @@
+ 				}
+ 			}
+ 
++			/*
++			 * Nobody signs in as root. "NP", unlike the lock mark
++			 * "*LK*", still lets root's own scheduled jobs run.
++			 */
++			if (!InstallationProfile.rootpassword &&
++			    (err = nvlist_add_string(install_choices,
++			    OM_ATTR_ROOT_PASSWORD, "NP")) != 0) {
++				g_warning(_("Failed to add %s to pair list"),
++				    "OM_ATTR_ROOT_PASSWORD");
++				break;
++			}
++
+ 			/* 4 : OM_ATTR_USER_NAME */
+ 			if (InstallationProfile.username) {
+ 				if ((err = nvlist_add_string(
+diff -ruN a/packages/opensun-gui-install/gui-install/src/installation.ui b/packages/opensun-gui-install/gui-install/src/installation.ui
+--- a/packages/opensun-gui-install/gui-install/src/installation.ui	2026-12-29 19:55:52.181313216 +0000
++++ b/packages/opensun-gui-install/gui-install/src/installation.ui	2026-12-29 19:55:52.292039548 +0000
+@@ -26,7 +26,7 @@
+ <!--*- mode: xml -*-->
+ <!-- Converted from libglade format by tools/glade2builder.py -->
+ <interface>
+-  <requires lib="gtk+" version="3.20" />
++  <requires lib="gtk+" version="2.24" />
+   <object class="GtkWindow" id="installationwindow">
+     <property name="visible">True</property>
+     <property name="title" translatable="yes">Installation</property>
+@@ -59,7 +59,6 @@
+             <child>
+               <object class="GtkProgressBar" id="installationprogressbar">
+                 <property name="visible">True</property>
+-                <property name="show_text">True</property>
+                 <property name="pulse_step">0.10000000149011612</property>
+               </object>
+               <packing>
+diff -ruN a/packages/opensun-gui-install/gui-install/src/installationdisk.ui b/packages/opensun-gui-install/gui-install/src/installationdisk.ui
+--- a/packages/opensun-gui-install/gui-install/src/installationdisk.ui	2026-12-29 19:55:52.181328857 +0000
++++ b/packages/opensun-gui-install/gui-install/src/installationdisk.ui	2026-12-29 19:55:52.288902127 +0000
+@@ -24,7 +24,7 @@
+ <!--*- mode: xml -*-->
+ <!-- Converted from libglade format by tools/glade2builder.py -->
+ <interface>
+-  <requires lib="gtk+" version="3.20" />
++  <requires lib="gtk+" version="2.24" />
+   <object class="GtkAdjustment" id="partition3spinner_adjustment">
+     <property name="value">0</property>
+     <property name="lower">0</property>
+diff -ruN a/packages/opensun-gui-install/gui-install/src/users-screen.c b/packages/opensun-gui-install/gui-install/src/users-screen.c
+--- a/packages/opensun-gui-install/gui-install/src/users-screen.c	2026-12-29 19:55:52.181550264 +0000
++++ b/packages/opensun-gui-install/gui-install/src/users-screen.c	2026-12-29 19:55:52.307559456 +0000
+@@ -724,7 +724,7 @@
+ 
+ 	/*
+ 	 * VoltOS: root is locked on installed systems; the account created
+-	 * here administers the system with sudo, so it is required.
++	 * here administers the system with doas, so it is required.
+ 	 */
+ 	if (!user_account_entered() ||
+ 	    is_str_empty((gchar *) gtk_entry_get_text(
+@@ -733,7 +733,7 @@
+ 		    GTK_MESSAGE_ERROR,
+ 		    _("A user account is required"),
+ 		    _(DISTRO_NAME " has no root password: the account created "
+-		    "here administers the system with sudo. Enter a log-in "
++		    "here administers the system with doas. Enter a log-in "
+ 		    "name and a password."));
+ 		gtk_widget_grab_focus(MainWindow.UsersWindow.usernameentry);
+ 		return (FALSE);
+diff -ruN a/packages/opensun-gui-install/gui-install/src/users.ui b/packages/opensun-gui-install/gui-install/src/users.ui
+--- a/packages/opensun-gui-install/gui-install/src/users.ui	2026-12-29 19:55:52.181663411 +0000
++++ b/packages/opensun-gui-install/gui-install/src/users.ui	2026-12-29 19:55:52.306220954 +0000
+@@ -24,7 +24,7 @@
+ <!--*- mode: xml -*-->
+ <!-- Converted from libglade format by tools/glade2builder.py -->
+ <interface>
+-  <requires lib="gtk+" version="3.20" />
++  <requires lib="gtk+" version="2.24" />
+   <object class="GtkWindow" id="userswindow">
+     <property name="visible">True</property>
+     <property name="title" translatable="yes">Users</property>
+@@ -557,7 +557,7 @@
+         </child>
+         <child>
+           <object class="GtkFrame" id="softwareframe">
+-            <property name="visible">True</property>
++            <property name="visible">False</property>
+             <property name="label_xalign">0</property>
+             <property name="shadow_type">GTK_SHADOW_NONE</property>
+             <child>
+@@ -571,7 +571,6 @@
+                     <property name="spacing">4</property>
+                     <child>
+                       <object class="GtkCheckButton" id="sciencecheckbutton">
+-                        <property name="margin_left">10</property>
+                         <property name="label" translatable="yes">_Science: Octave, Python (Jupyter, NumPy, SciPy), R, Maxima</property>
+                         <property name="visible">True</property>
+                         <property name="can_focus">True</property>
+@@ -586,7 +585,6 @@
+                     </child>
+                     <child>
+                       <object class="GtkCheckButton" id="engineeringcheckbutton">
+-                        <property name="margin_left">10</property>
+                         <property name="label" translatable="yes">_Engineering: LC-3 tools, Verilog, SPICE, Arm toolchain</property>
+                         <property name="visible">True</property>
+                         <property name="can_focus">True</property>
