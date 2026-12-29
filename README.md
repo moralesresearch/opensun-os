@@ -27,6 +27,6 @@ OpenSun OS 1.x is based on Arch Linux and lives in
 
 ## License
 
-What this project writes is under the [MIT license](LICENSE), unless a file
-says otherwise. A patch is under the license of the source it changes: most of
-illumos is CDDL, and most of the desktop is GPL or LGPL.
+What this project writes is under the [CDDL 1.0](LICENSE), the license illumos
+uses, unless a file says otherwise. A patch is under the license of the source it changes: most of
+illumos is CDDL too, and most of the desktop is GPL or LGPL.
