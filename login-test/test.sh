@@ -7,7 +7,7 @@ P=/opt/opensun; T=../login-test; L=results/logs; V=/var/tmp/login; mkdir -p $V; 
 pkgin -y install xdotool consolekit dejavu-ttf xterm >/dev/null 2>&1; pkg_info -e xdotool consolekit
 say() { echo "login: $*"; }
 
-printf 'auth.debug;authpriv.debug\t/var/log/auth-test\n' >> /etc/syslog.conf; touch /var/log/auth-test /etc/pam_debug; svcadm restart system-log
+printf 'auth.debug;authpriv.debug\t/var/log/auth-test\n' >> /etc/syslog.conf; touch /var/log/auth-test /etc/pam_debug; for i in default rsyslog; do svcadm restart svc:/system/system-log:$i; done; svcs -a | grep system-log
 ldd -r $P/lib/security/pam_gnome_keyring.so 2>&1 | tail -15; ls -l $P/bin/gnome-keyring-daemon $P/lib/security; fc-list | grep -c .
 
 # What the packages' install step does on a real system.
@@ -37,6 +37,10 @@ gdbus call --system -d org.freedesktop.ConsoleKit -o /org/freedesktop/ConsoleKit
 useradd -m -d $V/alice -s /bin/bash alice; useradd -m -d $V/bob -s /bin/bash bob
 h=$(openssl passwd -5 'Correct-Horse-7'); sed "s|^alice:[^:]*:|alice:$h:|; s|^bob:[^:]*:|bob::|" /etc/shadow > $V/shadow; cat $V/shadow > /etc/shadow; rm $V/shadow
 grep -E '^(alice|bob)' /etc/shadow | cut -c1-12
+
+gcc -m64 -o $V/pamtest $T/pamtest.c -lpam && { sleep 1; $V/pamtest alice 'Correct-Horse-7'; ps -ef | grep keyring | grep -v grep; pkill gnome-keyring
+truss -f -o $V/truss -t open,openat,execve,fork1,forksys,vfork,setuid,setgid,exit,_exit,write $V/pamtest alice 'Correct-Horse-7' >/dev/null; pkill gnome-keyring; grep -vE 'locale|zoneinfo' $V/truss | tail -120 > $L/truss.log; grep -nE 'pam_gnome|execve|Err#' $V/truss | tail -30; }
+tail -40 /var/log/auth-test; rm -rf $V/alice/.local/share/keyrings
 
 cat > $V/xserver <<'X'
 #!/bin/bash
