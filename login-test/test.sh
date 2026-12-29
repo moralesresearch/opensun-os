@@ -51,8 +51,11 @@ exec Xvfb "${a[@]}" -screen 0 1024x768x24 -fbdir /var/tmp/login/fb
 X
 cat > $V/session <<'X'
 #!/bin/bash
-{ id; echo "XDG=$XDG_DATA_DIRS PATH=$PATH"; echo "keyring: $GNOME_KEYRING_CONTROL $SSH_AUTH_SOCK"
-  ps -u $LOGNAME -o args | grep -i keyring | grep -v grep; ls -l $HOME/.local/share/keyrings 2>&1; ck-list-sessions 2>&1 | head -12; } > /var/tmp/login/in.$LOGNAME 2>&1
+eval "$(dbus-launch --sh-syntax)"; export DBUS_SESSION_BUS_ADDRESS
+{ gnome-keyring-daemon --start --components=secrets,pkcs11; sleep 2
+  gdbus call --session -d org.freedesktop.secrets -o /org/freedesktop/secrets/collection/login -m org.freedesktop.DBus.Properties.Get org.freedesktop.Secret.Collection Locked
+  id; echo "XDG=$XDG_DATA_DIRS PATH=$PATH"; echo "keyring: $GNOME_KEYRING_CONTROL $SSH_AUTH_SOCK"
+  ps -u $LOGNAME -o args | grep -i keyring | grep -v grep; ls -l $HOME/.local/share/keyrings $HOME/.gnome2/keyrings 2>&1; ck-list-sessions 2>&1 | head -12; } > /var/tmp/login/in.$LOGNAME 2>&1
 xterm & sleep 25
 X
 mkdir -p $V/fb $P/share/xsessions; chmod 755 $V/xserver $V/session
@@ -68,6 +71,8 @@ try() {  # NAME USER PASSWORD
     xdotool key Return; sleep 12; shot $1-after
     if [ -f $V/in.$2 ]; then say "$1: signed in"; cat $V/in.$2; else say "$1: refused"; fi; }
 ls -la /var/run/lightdm 2>&1 | head
+svcadm refresh $D; sleep 1; ps -ef | grep -E "dbus-daemon --sys|console-kit" | grep -v grep
+pkaction | grep -i consolekit
 try right-password alice 'Correct-Horse-7'
 try wrong-password alice 'not-it'
 try no-password bob ''
