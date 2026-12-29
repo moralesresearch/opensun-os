@@ -87,7 +87,7 @@ _so() {   # _so NAME LIBRARIES... : one shared library from build/NAME/*.o
 
 _py() {   # _py NAME LIBRARIES... : a Python module from build/py-NAME/*.o
     local n=$1; shift
-    gcc -m64 -shared -o build/python/$n.so build/py-$n/*.o -Lbuild -R$_lib $LDFLAGS "$@" -lc
+    gcc -m64 -shared -o build/python/$n.so build/py-$n/*.o -Lbuild -R$_lib $LDFLAGS "$@" -lc || _bad=1
 }
 
 _cc() {   # _cc NAME FILES... : compile into build/NAME
@@ -116,23 +116,22 @@ build() {
     [ -z "$_bad" ]
     local P="$(python3.13-config --ldflags --embed)"
     _so liblogsvc -lnvpair
-    _so libtd -ldiskmgt -lfstyp -lnvpair -llogsvc /$_u/lib/64/libinstzones.so.1 -lima
+    _so libtd -ldiskmgt -lfstyp -lnvpair -llogsvc /$_u/lib/64/libinstzones.so.1 -lima -ladm -ldevinfo
     _so libti -ladm -lnvpair -llogsvc -lbe -lefi
     _so libtransfer -lnvpair -llogsvc $P
-    _so libict -lnvpair -llogsvc -ltransfer -lti -lzfs
+    _so libict -lnvpair -llogsvc -ltransfer -lti -lzfs -lbe
     _so liborchestrator -ltd -lnvpair -lict -llogsvc -ltransfer -lti -lzoneinfo -lbe -lfdisk
-    [ -z "$_bad" ]
     # Python's way into them. libtransfer is both kinds at once.
     mkdir -p build/python
     _py libti -lti -lnvpair
     _py liblogsvc -llogsvc -lnvpair
     _py libzoneinfo -lzoneinfo
     _py tgt -ltd -lti -lnvpair
-    local t
-    for t in listcd listusb; do gcc $LDFLAGS -o build/$t build/tools/$t.o -ladm -lnvpair -ldevinfo; done
-    gcc $LDFLAGS -Lbuild -R$_lib -o build/ict_test build/tools/ict_test.o -lict -llogsvc -lti -ltransfer -lnvpair
-    gcc $LDFLAGS -Lbuild -R$_lib -o build/test_td build/tools/tdmgtst.o -ltd -llogsvc -lnvpair
-    gcc $LDFLAGS -Lbuild -R$_lib -o build/test_ti build/tools/test_ti.o -lti -llogsvc -lnvpair
+    local t all='-Lbuild -ltd -lti -lict -ltransfer -llogsvc -lnvpair -ladm -ldevinfo -lgen'
+    for t in listcd:listcd listusb:listusb ict_test:ict_test tdmgtst:test_td test_ti:test_ti; do
+        gcc $LDFLAGS -R$_lib -o build/${t#*:} build/tools/${t%:*}.o $all || _bad=1
+    done
+    [ -z "$_bad" ]
 }
 
 package() {
