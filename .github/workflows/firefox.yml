@@ -1,0 +1,39 @@
+# SPDX-License-Identifier: CDDL-1.0
+# Copyright 2026 Abdon Morales
+# Test bench: Firefox alone, because it takes hours.
+name: Firefox
+on:
+  push:
+    branches: [claude/project-thread-4x1xdt]
+    paths: [big/**, .github/workflows/firefox.yml]
+permissions:
+  contents: read
+concurrency:
+  group: firefox-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    env:
+      SUNPORT: 472c4d061f2b80ebceb2128d327bcc75c52a7619c0a57a44664d2f24a4e4baa9
+    steps:
+      - run: |
+          git clone -q "https://github.com/$GITHUB_REPOSITORY" .
+          git checkout -q "$GITHUB_SHA"
+          git clone -q https://github.com/moralesresearch/SunPort sunport
+          git -C sunport checkout -q "$SUNPORT"
+          rm sunport/after.sh
+          mkdir -p voltos/packages
+      - uses: vmactions/omnios-vm@aeee92416495d9685b2997d954f6b063ae5b832d
+        with:
+          usesh: true
+          mem: 14336
+          run: |
+            df -h / /var/tmp; psrinfo | wc -l
+            SUNPORT_BUILD_LIMIT=19000 SUNPORT_OURS=../big bash sunport/run-ci.sh firefox
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: firefox
+          path: sunport/cache/
