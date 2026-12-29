@@ -14,10 +14,15 @@ url="https://www.mozilla.org/firefox/"
 license=('MPL-2.0')
 depends=('gtk3' 'dbus-glib' 'libxt' 'mime-types' 'nss' 'nspr' 'ffmpeg7' 'pixman' 'pulseaudio')
 makedepends=('rust' 'cbindgen' 'clang' 'llvm' 'nodejs' 'nasm' 'python' 'zip' 'unzip' 'm4' 'pkgconf')
-source=("https://ftp.mozilla.org/pub/firefox/releases/$pkgver/source/firefox-$pkgver.source.tar.xz")
+source=("https://ftp.mozilla.org/pub/firefox/releases/$pkgver/source/firefox-$pkgver.source.tar.xz"
+        # From illumos-gate a83824c: OmniOS, where this is built, has no sound.
+        'soundcard.h' 'audio_oss.h')
 sha256sums=('179f6e2001555ac363f766f7cd1d846799e134b45f27edf870491ad776fd33e9')
 
 build() {
+    install -Dm644 soundcard.h illumos/sys/soundcard.h
+    install -Dm644 audio_oss.h illumos/sys/audio/audio_oss.h
+    CFLAGS+=" -I$PWD/illumos"
     cd "firefox-$pkgver"
     export MOZBUILD_STATE_PATH="$PWD/../mozbuild" MACH_BUILD_PYTHON_NATIVE_PACKAGE_SOURCE=none
     export MOZCONFIG="$PWD/mozconfig" CXXFLAGS+=" -Wno-invalid-offsetof -fpermissive" CFLAGS+=" -D__int8_t_defined"
@@ -53,6 +58,7 @@ if new not in s:
     json.dump(c, open(d + '.cargo-checksum.json', 'w'))
 END
     cat > mozconfig <<END
+mk_add_options MOZ_MAKE_FLAGS="-k"
 ac_add_options --enable-application=browser
 ac_add_options --prefix=/usr
 ac_add_options --host=x86_64-unknown-illumos
