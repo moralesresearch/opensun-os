@@ -25,7 +25,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 300
     env:  # the SunPort commit to build with
-      SUNPORT: 1c92774f86731af88090bb5ae08686d496c61acbf64ad88a4819b63340b91772
+      SUNPORT: 50d38ecd5363cc1a865a8f9eebd203ef8a89324149f17b865c439326ede600f8
     steps:
       # Plain git: actions/checkout fails here (this repository's objects are SHA-256).
       - run: |
