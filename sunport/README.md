@@ -1,13 +1,13 @@
-# Porter
+# Sunport
 
 Builds each package on illumos, reads the failure, applies a known fix and
 starts again from clean sources, until the package builds or no fix matches.
 
-    porter.py --recipes DIR --out DIR [--ours DIR] [--store DIR] [--tests] [--cache] PACKAGE...
+    sunport.py --recipes DIR --out DIR [--ours DIR] [--store DIR] [--tests] [--cache] PACKAGE...
 
 | File | Does |
 | --- | --- |
-| `porter.py` | The loop, dependencies, reports |
+| `sunport.py` | The loop, dependencies, reports |
 | `run-recipe.sh` | Runs a `PKGBUILD` on illumos, in place of `makepkg` |
 | `rules.py` | The known fixes, each with its reason. `test_rules.py` checks them |
 | `test_build.sh` | Checks what a change rebuilds, with toy packages |
@@ -15,7 +15,7 @@ starts again from clean sources, until the package builds or no fix matches.
 | `coverage.py` | How many of the packages we use exist for illumos already |
 | `run-ci.sh`, `setup-vm.sh`, `after.sh` | The CI run: set up the VM, build, start the desktop and photograph it |
 
-Recipes are the unchanged 1.x ones from `abdonmorales/voltos`. The porter only
+Recipes are the unchanged 1.x ones from `abdonmorales/voltos`. Sunport only
 moves `/usr` to `/opt/opensun`. A `PKGBUILD` in `--ours`/NAME replaces the 1.x one. Dependencies we do not build ourselves yet come
 from [pkgsrc's illumos binaries](https://pkgsrc.smartos.org/).
 

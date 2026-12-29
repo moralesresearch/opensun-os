@@ -20,7 +20,7 @@ OpenSun OS 1.x is based on Arch Linux and lives in
 | --- | --- |
 | [`illumos/`](illumos/) | The illumos version we build, and our patches to it |
 | [`packages/`](packages/) | One folder per package: its recipe and patches |
-| [`porter/`](porter/) | The automated package builder and patcher |
+| [`sunport/`](sunport/) | The automated package builder and patcher |
 | [`branding/`](branding/) | Names, logos, themes and the startup chime |
 | [`image/`](image/) | The live ISO and the installer |
 | [`docs/`](docs/) | Build and upgrade guides |

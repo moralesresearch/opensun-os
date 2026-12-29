@@ -13,7 +13,7 @@ recipe() {
 }
 recipe toy-a ''; recipe toy-b toy-a; recipe toy-c toy-b; recipe toy-d ''
 expect() {  # what a run must build; the rest must come from the store
-    python3 "$here/porter.py" --recipes "$t/recipes" --ours "$t/ours" --out "$t/out" --store "$t/store" --cache toy-c toy-d > "$t/log" 2>&1 || { cat "$t/log"; exit 1; }
+    python3 "$here/sunport.py" --recipes "$t/recipes" --ours "$t/ours" --out "$t/out" --store "$t/store" --cache toy-c toy-d > "$t/log" 2>&1 || { cat "$t/log"; exit 1; }
     got=$(python3 -c "import json;print(*[r['name'][-1] for r in json.load(open('$t/out/results.json')) if not r.get('cached') and r['status'] in ('untouched','auto','patched')])")
     [ "$got" = "$1" ] || { cat "$t/log"; echo "$2: built '$got', expected '$1'"; exit 1; }
     echo "ok: $2"

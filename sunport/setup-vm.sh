@@ -1,5 +1,5 @@
 #!/bin/bash
-# Prepare an illumos machine for the porter: the pkgsrc binary kit from
+# Prepare an illumos machine for sunport: the pkgsrc binary kit from
 # pkgsrc.smartos.org (checksum below, from its install page) and GNU tools.
 set -e
 KIT=bootstrap-trunk-x86_64-20261028.tar.gz

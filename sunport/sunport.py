@@ -2,7 +2,7 @@
 """Port PKGBUILD packages to illumos: build, read the failure, apply a known
 fix, start again from clean sources, until it builds or nothing matches.
 
-  porter.py --recipes DIR --out DIR [--ours DIR] [--store DIR] [--tests] [--cache] PACKAGE...
+  sunport.py --recipes DIR --out DIR [--ours DIR] [--store DIR] [--tests] [--cache] PACKAGE...
 
 Writes OUT/results.json, OUT/report.md, OUT/logs/PKG.N.log and, for every
 package that needed a change, OUT/changes/PKG.diff with exactly what changed.
@@ -13,7 +13,7 @@ from rules import RULES, HEADERS, HEADER_PKG, PC_PKG, UNDECLARED
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PREFIX = '/opt/opensun'
-WORK = '/var/tmp/porter'
+WORK = '/var/tmp/sunport'
 MAX_ATTEMPTS = 14
 SENSITIVE = {  # reviewed by a person whatever happens
     'gnome-screensaver2': 'locks the screen, checks passwords', 'gnome-session2': 'power and login control',
@@ -107,14 +107,14 @@ class Port:
         self.log = ''
 
     def phase(self, name, timeout=3600):
-        env = dict(os.environ, **self.env, DISTDIR=WORK + '/dist', PORTER_ENV=WORK + '/env.sh')
+        env = dict(os.environ, **self.env, DISTDIR=WORK + '/dist', SUNPORT_ENV=WORK + '/env.sh')
         t = time.time()
         try:
             r = sh(['bash', HERE + '/run-recipe.sh', name, self.start, self.src, self.pkg], env=env, timeout=timeout)
             rc, out = r.returncode, r.stdout
         except subprocess.TimeoutExpired as e:
             o = e.stdout or ''
-            rc, out = 124, (o.decode(errors='replace') if isinstance(o, bytes) else o) + '\nporter: timed out\n'
+            rc, out = 124, (o.decode(errors='replace') if isinstance(o, bytes) else o) + '\nsunport: timed out\n'
         self.secs += time.time() - t
         self.log += f'\n===== {name}\n' + out
         return rc, out
@@ -417,7 +417,7 @@ class Port:
         mk = [d for d in glob.glob(self.src + '/*/Makefile') if re.search(r'^check:', open(d, errors='replace').read(), re.M)]
         if not mk:
             return 'none'
-        env = dict(os.environ, **self.env, DISPLAY=':99', PORTER_ENV='')
+        env = dict(os.environ, **self.env, DISPLAY=':99', SUNPORT_ENV='')
         try:
             r = sh(['gmake', '-k', 'check'], cwd=os.path.dirname(mk[0]), env=env, timeout=150)
             out, rc, late = r.stdout, r.returncode, ''
@@ -469,7 +469,7 @@ for n in todo:
     except Exception as e:   # a bug here must not cost the other packages
         import traceback
         r = dict(name=n, version='?', status='failed', attempts=0, seconds=0, rules=port.applied, patches=[], tests=None,
-                 review=None, deps_missing=[], error='porter: ' + traceback.format_exc()[-1500:])
+                 review=None, deps_missing=[], error='sunport: ' + traceback.format_exc()[-1500:])
         args.state[n] = 'failed'
     results.append(r)
     print(f"{n:24} {r['status']:9} {'(cached) ' if r.get('cached') else ''}{r['attempts']} tries {r['seconds']:5}s  {' '.join(a['rule'] for a in r['rules'])}"

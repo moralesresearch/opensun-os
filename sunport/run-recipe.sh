@@ -3,7 +3,7 @@
 #   run-recipe.sh PHASE RECIPE_DIR SRCDIR PKGDIR
 # PHASE: info | sources | prepare | build | check | package
 phase=$1 startdir=$2 srcdir=$3 pkgdir=$4
-[ -f "$PORTER_ENV" ] && . "$PORTER_ENV"
+[ -f "$SUNPORT_ENV" ] && . "$SUNPORT_ENV"
 cd "$startdir" || exit 2
 . ./PKGBUILD || exit 2
 sums() { digest -a sha256 "$1"; }
@@ -50,7 +50,7 @@ sources)
         *) f=$startdir/$name ;;
         esac
         if [ "$want" != SKIP ] && [ "$(sums "$f")" != "$want" ]; then
-            echo "porter: checksum mismatch: $name"; exit 3
+            echo "sunport: checksum mismatch: $name"; exit 3
         fi
         ln -sf "$f" "$srcdir/$name"
         case $name in
@@ -73,7 +73,7 @@ if [ "$phase" = package ]; then
     *" libtool "*) ;;
     *) find "$pkgdir" -name '*.la' -type f -exec rm -f {} + ;;
     esac
-    [ -n "$(find "$pkgdir" -type f -o -type l | head -1)" ] || { echo "porter: the package is empty"; exit 4; }
+    [ -n "$(find "$pkgdir" -type f -o -type l | head -1)" ] || { echo "sunport: the package is empty"; exit 4; }
     exit 0
 fi
 declare -F "$phase" >/dev/null || exit 0

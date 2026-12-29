@@ -1,10 +1,10 @@
-# Builds the desktop's packages on illumos with the porter (see porter/).
-name: Package porter
+# Builds the desktop's packages on illumos with sunport (see sunport/).
+name: Sunport
 
 on:
   push:
     branches: [main, 'claude/**']
-    paths: ['porter/**', 'packages/**', '.github/workflows/porter.yml']
+    paths: ['sunport/**', 'packages/**', '.github/workflows/sunport.yml']
   workflow_dispatch:
     inputs:
       clean:
@@ -16,7 +16,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: porter-${{ github.ref }}
+  group: sunport-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -33,33 +33,33 @@ jobs:
         with:
           repository: abdonmorales/voltos
           path: voltos
-      - run: python3 porter/test_rules.py && sudo bash porter/test_build.sh
+      - run: python3 sunport/test_rules.py && sudo bash sunport/test_build.sh
       - uses: actions/cache/restore@v4
         if: ${{ !inputs.clean }}
         with:
-          path: porter/cache
-          key: porter-${{ github.run_id }}
-          restore-keys: porter-
+          path: sunport/cache
+          key: sunport-${{ github.run_id }}
+          restore-keys: sunport-
       # Third-party action (boots OmniOS in QEMU): pinned to a commit.
       - uses: vmactions/omnios-vm@aeee92416495d9685b2997d954f6b063ae5b832d
         with:
           usesh: true
           mem: 12288
           run: |
-            PORTER_CACHE=1 bash porter/run-ci.sh $(cat porter/pilot.txt)
+            SUNPORT_CACHE=1 bash sunport/run-ci.sh $(cat sunport/pilot.txt)
       - uses: actions/cache/save@v4
         if: always()
         with:
-          path: porter/cache
-          key: porter-${{ github.run_id }}
+          path: sunport/cache
+          key: sunport-${{ github.run_id }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: porter-results
-          path: porter/results/
+          name: sunport-results
+          path: sunport/results/
       # For the package repository: files and metadata of every built package.
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: packages
-          path: porter/cache/
+          path: sunport/cache/

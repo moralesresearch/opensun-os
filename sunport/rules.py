@@ -1,7 +1,7 @@
 """Known fixes.  Each rule: id, regex on the failing log, action, why.
 
 Actions (value may use groups as {0}, {1}):
-  recipe  sed-like change to the porter's copy of the recipe: (pattern, replacement)
+  recipe  sed-like change to sunport's copy of the recipe: (pattern, replacement)
   env     (VARIABLE, words to append)
   dep     illumos packages to install (pkgsrc names)
   header  (HEADER)          force-include, for a function that lost its prototype
