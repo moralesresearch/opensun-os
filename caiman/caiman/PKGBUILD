@@ -74,9 +74,14 @@ sys.path.insert(0, '$_lib')" $f
 }
 
 _so() {   # _so NAME LIBRARIES... : one shared library from build/NAME/*.o
-    local n=$1; shift
-    gcc -m64 -shared -Wl,-h,$n.so.1 -Wl,-z,defs -o build/$n.so.1 build/$n/*.o \
-        -Lbuild -R$_lib $LDFLAGS "$@" -lc
+    local n=$1 defs; shift
+    # Every name must be found in a library named here. Checking them all
+    # before giving up shows every missing one in the same run.
+    for defs in -Wl,-z,defs ''; do
+        gcc -m64 -shared -Wl,-h,$n.so.1 $defs -o build/$n.so.1 build/$n/*.o \
+            -Lbuild -R$_lib $LDFLAGS "$@" -lgen -lc && break
+        _bad=1
+    done
     ln -sf $n.so.1 build/$n.so
 }
 
@@ -115,7 +120,8 @@ build() {
     _so libti -ladm -lnvpair -llogsvc -lbe -lefi
     _so libtransfer -lnvpair -llogsvc $P
     _so libict -lnvpair -llogsvc -ltransfer -lti -lzfs
-    _so liborchestrator -ltd -lnvpair -lict -llogsvc -ltransfer -lti -lzoneinfo
+    _so liborchestrator -ltd -lnvpair -lict -llogsvc -ltransfer -lti -lzoneinfo -lbe -lfdisk
+    [ -z "$_bad" ]
     # Python's way into them. libtransfer is both kinds at once.
     mkdir -p build/python
     _py libti -lti -lnvpair
