@@ -30,8 +30,9 @@ jobs:
           usesh: true
           mem: 14336
           run: |
-            df -h / /var/tmp; psrinfo | wc -l
+            df -h / /var/tmp; psrinfo | wc -l; swap -sh; prtconf | grep Mem
             SUNPORT_BUILD_LIMIT=19000 SUNPORT_OURS=../big bash sunport/run-ci.sh firefox
+            swap -sh; swap -lh; grep -iE 'swap|memory|core' /var/adm/messages | tail
       - uses: actions/upload-artifact@v4
         if: always()
         with:
