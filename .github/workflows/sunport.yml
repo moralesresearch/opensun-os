@@ -1,10 +1,11 @@
-# Builds the desktop's packages on illumos with sunport (see sunport/).
-name: Sunport
+# Builds the desktop's packages on illumos with SunPort
+# (https://github.com/moralesresearch/SunPort).
+name: Packages
 
 on:
   push:
     branches: [main, 'claude/**']
-    paths: ['sunport/**', 'packages/**', '.github/workflows/sunport.yml']
+    paths: ['packages/**', '.github/workflows/sunport.yml']
   workflow_dispatch:
     inputs:
       clean:
@@ -23,17 +24,20 @@ jobs:
   build:
     runs-on: ubuntu-24.04
     timeout-minutes: 300
+    env:  # the SunPort commit to build with
+      SUNPORT: 9392b7b0784a1982c7bc1e9dca323039e30b24e9da3e0f778d3c1646f96e5a1c
     steps:
       # Plain git: actions/checkout fails here (this repository's objects are SHA-256).
       - run: |
           git clone -q "https://github.com/$GITHUB_REPOSITORY" .
           git checkout -q "$GITHUB_SHA"
+          git clone -q https://github.com/moralesresearch/SunPort sunport
+          git -C sunport checkout -q "$SUNPORT"
       # The recipes are still 1.x's; a package moves here when it is ported.
       - uses: actions/checkout@v4
         with:
           repository: abdonmorales/voltos
           path: voltos
-      - run: python3 sunport/test_rules.py && sudo bash sunport/test_build.sh
       - uses: actions/cache/restore@v4
         if: ${{ !inputs.clean }}
         with:
@@ -46,7 +50,7 @@ jobs:
           usesh: true
           mem: 12288
           run: |
-            SUNPORT_CACHE=1 bash sunport/run-ci.sh $(cat sunport/pilot.txt)
+            SUNPORT_CACHE=1 bash sunport/run-ci.sh $(cat packages/build-list.txt)
       - uses: actions/cache/save@v4
         if: always()
         with:
