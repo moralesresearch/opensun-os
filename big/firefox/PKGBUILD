@@ -17,7 +17,7 @@ makedepends=('rust' 'cbindgen' 'clang' 'llvm' 'nodejs' 'nasm' 'python' 'zip' 'un
 source=("https://ftp.mozilla.org/pub/firefox/releases/$pkgver/source/firefox-$pkgver.source.tar.xz"
         # From illumos-gate a83824c: OmniOS, where this is built, has no sound.
         'soundcard.h' 'audio_oss.h')
-sha256sums=('179f6e2001555ac363f766f7cd1d846799e134b45f27edf870491ad776fd33e9')
+sha256sums=('179f6e2001555ac363f766f7cd1d846799e134b45f27edf870491ad776fd33e9' 'SKIP' 'SKIP')
 
 build() {
     install -Dm644 soundcard.h illumos/sys/soundcard.h
