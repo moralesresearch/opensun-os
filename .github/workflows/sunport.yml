@@ -25,7 +25,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 300
     env:  # the SunPort commit to build with
-      SUNPORT: 9392b7b0784a1982c7bc1e9dca323039e30b24e9da3e0f778d3c1646f96e5a1c
+      SUNPORT: 9335861a50505c5b22698b0fad5c368378819c1b780836dee15cfd64e871fce1
     steps:
       # Plain git: actions/checkout fails here (this repository's objects are SHA-256).
       - run: |
@@ -33,10 +33,13 @@ jobs:
           git checkout -q "$GITHUB_SHA"
           git clone -q https://github.com/moralesresearch/SunPort sunport
           git -C sunport checkout -q "$SUNPORT"
+          # Temporary: this file is part of every build key, and only its license header changed.
+          git -C sunport checkout -q 9392b7b0784a1982c7bc1e9dca323039e30b24e9da3e0f778d3c1646f96e5a1c -- run-recipe.sh
       # The recipes are still 1.x's; a package moves here when it is ported.
       - uses: actions/checkout@v4
         with:
           repository: abdonmorales/voltos
+          ref: 04eec26ec84a2e90c2c6a0d4c5391a2a2c9304be
           path: voltos
       - uses: actions/cache/restore@v4
         if: ${{ !inputs.clean }}
