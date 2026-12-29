@@ -1,0 +1,8 @@
+#!/sbin/sh
+# SPDX-License-Identifier: CDDL-1.0
+# Copyright 2026 Abdon Morales
+# Start method of svc:/system/opensun-diskd.
+
+. /lib/svc/share/smf_include.sh
+/usr/lib/opensun-diskd &
+exit $SMF_EXIT_OK

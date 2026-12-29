@@ -1,0 +1,66 @@
+# SPDX-License-Identifier: CDDL-1.0
+# Copyright 2026 Abdon Morales
+# SENSITIVE: runs as root and formats, partitions and mounts disks.
+#
+# udisks 2's own service is for Linux only. This is its client library,
+# unchanged, and our service for illumos (diskd.c), which answers to the same
+# D-Bus interface, so that Disks and gvfs work as they do on 1.x.
+pkgname=opensun-udisks
+_commit=18c9faf089e306ad6f3f51f5cb887a6b9aa08350
+pkgver=2.10.1
+pkgrel=1
+pkgdesc="Disk service of OpenSun OS"
+arch=('x86_64')
+url="https://github.com/storaged-project/udisks"
+license=('LGPL-2.0-or-later' 'CDDL-1.0')
+depends=('glib2' 'polkit' 'dbus-daemon')
+makedepends=('glib2-devel' 'gdbus-codegen' 'pkgconf')
+source=("udisks-$_commit.tar.gz::https://codeload.github.com/storaged-project/udisks/tar.gz/$_commit"
+        'diskd.c' 'probe.c' 'probe.h' 'table.c' 'table.h' 'fsid.c' 'fsid.h'
+        'svc-diskd' 'opensun-diskd.xml')
+sha256sums=('b0dc61bb8990d4ab8fe502d8f08b073873b4d11c059123629365e6fd57cd5f60' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP')
+
+build() {
+    local x
+    cd "udisks-$_commit/udisks"
+    gdbus-codegen --interface-prefix org.freedesktop.UDisks2. --c-namespace UDisks \
+        --c-generate-object-manager --c-generate-autocleanup all \
+        --generate-c-code udisks-generated ../data/org.freedesktop.UDisks2.xml
+    for x in h c; do
+        glib-mkenums --template udisksenumtypes.$x.template udisksenums.h |
+            sed 's,U_TYPE_DISKS,UDISKS_TYPE,; s,u_disks,udisks,' > udisksenumtypes.$x
+    done
+    sed 's/@MAJOR_VERSION@/2/; s/@MINOR_VERSION@/10/; s/@MICRO_VERSION@/1/' udisksversion.h.in > udisksversion.h
+    echo '#define GETTEXT_PACKAGE "udisks2"' > ../config.h
+
+    CFLAGS+=' -m64 -std=gnu99 -D__EXTENSIONS__ -D_POSIX_PTHREAD_SEMANTICS -Werror=implicit-function-declaration'
+    CFLAGS+=' -DUDISKS_API_IS_SUBJECT_TO_CHANGE -DPOLKIT_AGENT_I_KNOW_API_IS_SUBJECT_TO_CHANGE'
+    gcc $CFLAGS -DUDISKS_COMPILATION -fPIC -shared -Wl,-h,libudisks2.so.0 -I.. $LDFLAGS \
+        -o libudisks2.so.0 udisks-generated.c udisksclient.c udisksobjectinfo.c \
+        udiskserror.c udisksenumtypes.c $(pkg-config --cflags --libs gio-unix-2.0 gmodule-2.0)
+    ln -sf libudisks2.so.0 libudisks2.so
+    cd "$srcdir"
+    gcc $CFLAGS -Wall -I"udisks-$_commit" $(pkg-config --cflags gio-unix-2.0 polkit-gobject-1) \
+        $LDFLAGS -o opensun-diskd diskd.c probe.c table.c fsid.c \
+        -L"udisks-$_commit/udisks" -R/usr/lib -ludisks2 $(pkg-config --libs gio-unix-2.0 polkit-gobject-1) \
+        -lzfs -lnvpair -ldevinfo -lsysevent
+}
+
+package() {
+    local base=usr u="$srcdir/udisks-$_commit"
+    install -Dm755 opensun-diskd "$pkgdir/usr/lib/opensun-diskd"
+    install -Dm755 "$u/udisks/libudisks2.so.0" "$pkgdir/usr/lib/libudisks2.so.0"
+    ln -s libudisks2.so.0 "$pkgdir/usr/lib/libudisks2.so"
+    install -d "$pkgdir/usr/include/udisks2/udisks" "$pkgdir/usr/lib/pkgconfig"
+    for x in udisks udisksclient udisksobjectinfo udisksenums udisksenumtypes udiskserror udiskstypes udisksversion udisks-generated; do
+        install -m644 "$u/udisks/$x.h" "$pkgdir/usr/include/udisks2/udisks/"
+    done
+    sed 's|@prefix@|/usr|; s|@exec_prefix@|/usr|; s|@libdir@|/usr/lib|; s|@includedir@|/usr/include|; s|@VERSION@|2.10.1|' \
+        "$u/udisks/udisks2.pc.in" > "$pkgdir/usr/lib/pkgconfig/udisks2.pc"
+    install -Dm644 "$u/data/org.freedesktop.UDisks2.conf.in" "$pkgdir/usr/share/dbus-1/system.d/org.freedesktop.UDisks2.conf"
+    install -Dm644 "$u/data/org.freedesktop.UDisks2.policy.in" "$pkgdir/usr/share/polkit-1/actions/org.freedesktop.UDisks2.policy"
+    install -Dm644 "$u/COPYING" "$pkgdir/usr/share/licenses/$pkgname/COPYING"
+    install -Dm555 svc-diskd "$pkgdir/lib/svc/method/svc-diskd"
+    sed "s|@DTD@|/$base/share/lib/xml/dtd/service_bundle.dtd.1|" opensun-diskd.xml > service.xml
+    install -Dm444 service.xml "$pkgdir/lib/svc/manifest/system/opensun-diskd.xml"
+}
