@@ -18,6 +18,7 @@ int main(int c, char **v) {
 	struct pam_conv pc = { conv, NULL }; pam_handle_t *h; int r;
 	pw = v[2];
 	r = pam_start("lightdm", v[1], &pc, &h); printf("start %d\n", r);
+	pam_set_item(h, PAM_TTY, "/dev/vt/7");
 	r = pam_authenticate(h, PAM_DISALLOW_NULL_AUTHTOK); printf("authenticate %d %s\n", r, pam_strerror(h, r));
 	r = pam_acct_mgmt(h, PAM_DISALLOW_NULL_AUTHTOK); printf("account %d %s\n", r, pam_strerror(h, r));
 	r = pam_setcred(h, PAM_ESTABLISH_CRED); printf("setcred %d %s\n", r, pam_strerror(h, r));

@@ -17,8 +17,8 @@ usermod -d /var/lib/lightdm lightdm; mkdir -p /var/lib/lightdm /var/lib/lightdm-
 chown root:messagebus $P/lib/dbus-daemon/dbus-daemon-launch-helper; chmod 4750 $P/lib/dbus-daemon/dbus-daemon-launch-helper
 chown root:polkitd /etc/polkit-1/rules.d; chmod 750 /etc/polkit-1/rules.d
 sed "s|/usr/|$P/|g; s|$P/bin:|$P/bin:/usr/bin:|" $T/lightdm-greeter-session > $P/bin/lightdm-greeter-session; chmod 755 $P/bin/lightdm-greeter-session
-mkdir -p /etc/pam.d /etc/lightdm/lightdm.conf.d; sed "s|/usr/|$P/|" $T/lightdm.pam > /etc/pam.d/lightdm; cp $T/50-opensun.conf /etc/lightdm/lightdm.conf.d/
-ls -l /etc/pam.d; cat /etc/pam.conf 2>/dev/null | grep -v '^#' | grep other
+mkdir -p /etc/lightdm/lightdm.conf.d; sed "s|/usr/|$P/|" $T/lightdm-pam.conf > /etc/lightdm/pam.conf; cp $T/50-opensun.conf /etc/lightdm/lightdm.conf.d/
+cat /etc/pam.conf 2>/dev/null | grep -v '^#' | grep other
 svccfg import /lib/svc/manifest/system/dbus.xml
 svccfg import /lib/svc/manifest/application/graphical-login/lightdm.xml
 for m in /opt/local/lib/svc/manifest/{dbus,consolekit}.xml; do ls -l $m; done
@@ -38,6 +38,7 @@ useradd -m -d $V/alice -s /bin/bash alice; useradd -m -d $V/bob -s /bin/bash bob
 h=$(openssl passwd -5 'Correct-Horse-7'); sed "s|^alice:[^:]*:|alice:$h:|; s|^bob:[^:]*:|bob::|" /etc/shadow > $V/shadow; cat $V/shadow > /etc/shadow; rm $V/shadow
 grep -E '^(alice|bob)' /etc/shadow | cut -c1-12
 
+svcadm enable -s graphical-login/lightdm; sleep 3; svcadm disable -s graphical-login/lightdm; svcadm clear graphical-login/lightdm; svcadm disable -s graphical-login/lightdm; ls -l /etc/pam.conf; tail -14 /etc/pam.conf
 gcc -m64 -o $V/pamtest $T/pamtest.c -lpam && { sleep 1; $V/pamtest alice 'Correct-Horse-7'; ps -ef | grep keyring | grep -v grep; pkill gnome-keyring
 truss -f -o $V/truss -t open,openat,execve,fork1,forksys,vfork,setuid,setgid,exit,_exit,write $V/pamtest alice 'Correct-Horse-7' >/dev/null; pkill gnome-keyring; grep -vE 'locale|zoneinfo' $V/truss | tail -120 > $L/truss.log; grep -nE 'pam_gnome|execve|Err#' $V/truss | tail -30; }
 tail -40 /var/log/auth-test; rm -rf $V/alice/.local/share/keyrings
