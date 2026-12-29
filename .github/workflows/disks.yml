@@ -5,7 +5,7 @@ name: Disks
 on:
   push:
     branches: [claude/project-thread-4x1xdt]
-    paths: [caiman/opensun-udisks/**, disks-test/**, .github/workflows/disks.yml]
+    paths: [caiman/opensun-udisks/**, caiman/gnome-disk-utility2/**, disks-test/**, .github/workflows/disks.yml]
 permissions:
   contents: read
   actions: read
@@ -43,4 +43,4 @@ jobs:
           usesh: true
           mem: 12288
           run: |
-            SUNPORT_CACHE=1 SUNPORT_OURS=../ours bash sunport/run-ci.sh dbus-daemon polkit opensun-udisks
+            SUNPORT_CACHE=1 SUNPORT_OURS=../ours bash sunport/run-ci.sh dbus-daemon polkit gtk2 libunique libgnome-keyring opensun-udisks gnome-disk-utility2

@@ -765,9 +765,9 @@ make_table (Disk *disk, gpointer data, GError **error)
 static gboolean
 pool_name_ok (const char *s, GError **error)
 {
-	static const char *const taken[] = { "mirror", "raidz", "draid", "spare", "log" };
+	static const char *const taken[] = { "mirror", "raidz", "draid", "spare" };
 	gsize n = strspn (s, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.");
-	gboolean ok = *s != '\0' && s[n] == '\0' && n < 64 && g_ascii_isalpha (*s);
+	gboolean ok = s[n] == '\0' && n < 64 && g_ascii_isalpha (*s) && strcmp (s, "log") != 0;
 
 	for (guint i = 0; i < G_N_ELEMENTS (taken); i++)
 		if (g_str_has_prefix (s, taken[i]))

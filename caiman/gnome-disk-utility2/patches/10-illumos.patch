@@ -1,0 +1,1660 @@
+diff -ruN -x '*.orig' a/configure.ac b/configure.ac
+--- a/configure.ac	2026-12-29 20:27:13.135301544 +0000
++++ b/configure.ac	2026-12-29 20:27:13.148429650 +0000
+@@ -126,7 +126,6 @@
+ PKG_CHECK_MODULES(UNIQUE, [unique-1.0 >= $UNIQUE_REQUIRED])
+ PKG_CHECK_MODULES(LIBNOTIFY, [libnotify  >= $LIBNOTIFY_REQUIRED])
+ PKG_CHECK_MODULES(UDISKS, [udisks2 >= $UDISKS_REQUIRED])
+-PKG_CHECK_MODULES(LIBATASMART, [libatasmart >= 0.14])
+ 
+ # *************
+ # GNOME Keyring
+diff -ruN -x '*.orig' a/src/gdu/Makefile.am b/src/gdu/Makefile.am
+--- a/src/gdu/Makefile.am	2026-12-29 20:27:13.127243122 +0000
++++ b/src/gdu/Makefile.am	2026-12-29 20:27:13.139349128 +0000
+@@ -64,7 +64,6 @@
+ 	$(DISABLE_DEPRECATED)				\
+ 	$(AM_CPPFLAGS)					\
+ 	-DGDU_API_IS_SUBJECT_TO_CHANGE			\
+-	-DGDU_GROW_ARRAY=\"$(libexecdir)/gdu-grow-array\"	\
+ 	-DGDU_COMPILATION
+ 
+ libgdu_la_CFLAGS = 					\
+@@ -88,7 +87,6 @@
+ libgdu_la_LDFLAGS = -version-info $(LT_CURRENT):$(LT_REVISION):$(LT_AGE) \
+ 		    -export-dynamic -no-undefined -export-symbols-regex '(^gdu_.*)'
+ 
+-libexec_SCRIPTS = gdu-grow-array
+ 
+ polkitdir = $(datadir)/polkit-1/actions
+ dist_polkit_DATA = org.gnome.palimpsest.policy
+diff -ruN -x '*.orig' a/src/gdu/gdu-device.c b/src/gdu/gdu-device.c
+--- a/src/gdu/gdu-device.c	2026-12-29 20:27:13.127276740 +0000
++++ b/src/gdu/gdu-device.c	2026-12-29 20:27:13.139382475 +0000
+@@ -25,6 +25,7 @@
+ #include <stdlib.h>
+ #include <string.h>
+ #include <time.h>
++#include <sys/mkdev.h>
+ #include <unistd.h>
+ #include <sys/types.h>
+ 
+diff -ruN -x '*.orig' a/src/gdu/gdu-drive.c b/src/gdu/gdu-drive.c
+--- a/src/gdu/gdu-drive.c	2026-12-29 20:27:13.127453435 +0000
++++ b/src/gdu/gdu-drive.c	2026-12-29 20:27:13.139558395 +0000
+@@ -1277,19 +1277,19 @@
+                 label = NULL;
+                 if (g_strcmp0 (scheme, "mbr") == 0) {
+                         if (flags & GDU_CREATE_VOLUME_FLAGS_LINUX_MD) {
+-                                type = "0xfd";
++                                type = "0xbf";
+                         } else if (flags & GDU_CREATE_VOLUME_FLAGS_LINUX_LVM2) {
+                                 type = "0x8e";
+                         }
+                 } else if (g_strcmp0 (scheme, "gpt") == 0) {
+                         if (flags & GDU_CREATE_VOLUME_FLAGS_LINUX_MD) {
+-                                type = "A19D880F-05FC-4D3B-A006-743F0F84911E";
++                                type = "6A898CC3-1DD2-11B2-99A6-080020736631";
+                                 /* Limited to 36 UTF-16LE characters according to on-disk format..
+                                  * Since a RAID array name is limited to 32 chars this should fit */
+                                 if (name != NULL)
+-                                        label = g_strdup_printf ("RAID: %s", name);
++                                        label = g_strdup_printf ("ZFS: %s", name);
+                                 else
+-                                        label = g_strdup_printf ("RAID component");
++                                        label = g_strdup_printf ("ZFS pool");
+                         } else if (flags & GDU_CREATE_VOLUME_FLAGS_LINUX_LVM2) {
+                                 type = "E6D6D379-F507-44C2-A23C-238F2A3DF928";
+                                 /* Limited to 36 UTF-16LE characters according to on-disk format..
+@@ -1303,9 +1303,9 @@
+                         type = "Apple_Unix_SVR2";
+                         if (flags & GDU_CREATE_VOLUME_FLAGS_LINUX_MD) {
+                                 if (name != NULL)
+-                                        label = g_strdup_printf ("RAID: %s", name);
++                                        label = g_strdup_printf ("ZFS: %s", name);
+                                 else
+-                                        label = g_strdup_printf ("RAID component");
++                                        label = g_strdup_printf ("ZFS pool");
+                         } else if (flags & GDU_CREATE_VOLUME_FLAGS_LINUX_LVM2) {
+                                 if (name != NULL)
+                                         label = g_strdup_printf ("LVM2: %s", name);
+diff -ruN -x '*.orig' a/src/gdu/gdu-known-filesystem.c b/src/gdu/gdu-known-filesystem.c
+--- a/src/gdu/gdu-known-filesystem.c	2026-12-29 20:27:13.127580992 +0000
++++ b/src/gdu/gdu-known-filesystem.c	2026-12-29 20:27:13.139636214 +0000
+@@ -96,16 +96,9 @@
+ } known_filesystems[] = {
+         /*                               max   label         fsck          enlarge       shrink
+          * id       name         owners mount  len   any    online any    online any    online any    online */
+-        {"vfat",   "FAT",        FALSE, TRUE,   11, TRUE,  FALSE, TRUE,  FALSE, FALSE, FALSE, FALSE, FALSE},
+-        {"exfat",  "exFAT",      FALSE, TRUE,   11, TRUE,  FALSE, TRUE,  FALSE, FALSE, FALSE, FALSE, FALSE},
+-        {"ext2",   "Linux Ext2", TRUE,  TRUE,   16, TRUE,  TRUE,  TRUE,  FALSE, TRUE,  TRUE,  TRUE,  TRUE},
+-        {"ext3",   "Linux Ext3", TRUE,  TRUE,   16, TRUE,  TRUE,  TRUE,  FALSE, TRUE,  TRUE,  TRUE,  TRUE},
+-        {"ext4",   "Linux Ext4", TRUE,  TRUE,   16, TRUE,  TRUE,  TRUE,  FALSE, TRUE,  TRUE,  TRUE,  TRUE},
+-        {"btrfs",  "Btrfs",      TRUE,  TRUE,  255, FALSE, FALSE, TRUE,  FALSE, TRUE,  TRUE,  TRUE,  TRUE},
+-        {"xfs",    "XFS",        TRUE,  TRUE,   12, TRUE,  FALSE, TRUE,  FALSE, FALSE, TRUE,  FALSE, FALSE},
+-        {"ntfs",   "NTFS",       FALSE, TRUE,  128, TRUE,  FALSE, FALSE, FALSE, TRUE,  FALSE, TRUE,  FALSE},
+-        {"nilfs2", "NILFS2",     TRUE,  TRUE,   80, TRUE,  FALSE, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE},
+-        {"swap",   "Swap Space", FALSE, FALSE,  15, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE},
++        {"vfat",   "FAT",        FALSE, TRUE,   11, FALSE, FALSE, TRUE,  FALSE, FALSE, FALSE, FALSE, FALSE},
++        {"zfs",    "ZFS",        TRUE,  TRUE,   64, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE},
++        {"ufs",    "UFS",        TRUE,  TRUE,    6, FALSE, FALSE, TRUE,  FALSE, FALSE, FALSE, FALSE, FALSE},
+ };
+ 
+ static gboolean
+diff -ruN -x '*.orig' a/src/gdu/gdu-linux-md-drive.c b/src/gdu/gdu-linux-md-drive.c
+--- a/src/gdu/gdu-linux-md-drive.c	2026-12-29 20:27:13.127661898 +0000
++++ b/src/gdu/gdu-linux-md-drive.c	2026-12-29 20:27:13.139691435 +0000
+@@ -538,12 +538,12 @@
+                 if (name == NULL || strlen (name) == 0) {
+                         if (strsize != NULL) {
+                                 /* Translators: First %s is the size, second %s is a RAID level, e.g. 'RAID-5' */
+-                                ret = g_strdup_printf (_("%s %s Array"),
++                                ret = g_strdup_printf (_("%s %s Pool"),
+                                                        strsize,
+                                                        level_str);
+                         } else {
+                                 /* Translators: %s is a RAID level, e.g. 'RAID-5' */
+-                                ret = g_strdup_printf (_("%s Array"),
++                                ret = g_strdup_printf (_("%s Pool"),
+                                                        level_str);
+                         }
+                 } else {
+@@ -596,7 +596,7 @@
+                 /* Translators: First %s is a device file such as /dev/sda4
+                  * second %s is the state of the device
+                  */
+-                ret = g_strdup_printf (_("RAID Array %s (%s)"),
++                ret = g_strdup_printf (_("ZFS Pool %s (%s)"),
+                                        gdu_device_get_device_file (drive->priv->device),
+                                        gdu_device_linux_md_get_state (drive->priv->device));
+         } else {
+@@ -613,19 +613,19 @@
+ 
+         /* Fallback for description */
+         if (ret_desc == NULL) {
+-                ret_desc = g_strdup (_("RAID Array"));
++                ret_desc = g_strdup (_("ZFS Pool"));
+         }
+ 
+         /* Fallback for VPD name */
+         if (ret_vpd == NULL) {
+                 if (strsize != NULL) {
+                         /* Translators: first %s is the size e.g. '45 GB', second %s is the level e.g. 'RAID-5' */
+-                        ret_vpd = g_strdup_printf (_("%s %s Array"),
++                        ret_vpd = g_strdup_printf (_("%s %s Pool"),
+                                                    strsize,
+                                                    level_str);
+                 } else {
+                         /* Translators: %s is the level e.g. 'RAID-5' */
+-                        ret_vpd = g_strdup_printf (_("%s Array"), level_str);
++                        ret_vpd = g_strdup_printf (_("%s Pool"), level_str);
+                 }
+         }
+ 
+@@ -756,6 +756,8 @@
+                 ret = component_size * (num_raid_devices - 1) / num_raid_devices;
+         } else if (strcmp (level, "raid6") == 0) {
+                 ret = component_size * (num_raid_devices - 2) / num_raid_devices;
++        } else if (strcmp (level, "raid7") == 0) {
++                ret = component_size * (num_raid_devices - 3) / num_raid_devices;
+         } else if (strcmp (level, "raid10") == 0) {
+                 /* don't really know until the drive is activated */
+                 ret = 0;
+@@ -903,9 +905,9 @@
+                 can_activate = (num_slaves == num_devices);
+                 degraded = FALSE;
+ 
+-        } else if (strcmp (raid_level, "linear") == 0) {
+-                can_activate = (num_slaves == num_devices);
+-                degraded = FALSE;
++        } else if (strcmp (raid_level, "raid7") == 0) {
++                can_activate = (num_slaves >= num_devices - 3);
++                degraded = (num_slaves < num_devices);
+ 
+         } else if (strcmp (raid_level, "raid1") == 0) {
+                 can_activate = (num_slaves >= 1);
+diff -ruN -x '*.orig' a/src/gdu/gdu-pool.c b/src/gdu/gdu-pool.c
+--- a/src/gdu/gdu-pool.c	2026-12-29 20:27:13.127693736 +0000
++++ b/src/gdu/gdu-pool.c	2026-12-29 20:27:13.139722071 +0000
+@@ -880,7 +880,7 @@
+ {
+         return ensure_hub (pool, hub, presentables,
+                            _("Multi-disk Devices"),
+-                           _("RAID, LVM and other logical drives"),
++                           _("ZFS pools"),
+                            "gdu-category-multidisk");
+ }
+ 
+diff -ruN -x '*.orig' a/src/gdu/gdu-udisks2.c b/src/gdu/gdu-udisks2.c
+--- a/src/gdu/gdu-udisks2.c	2026-12-29 20:27:13.126826913 +0000
++++ b/src/gdu/gdu-udisks2.c	2026-12-29 20:27:13.138906829 +0000
+@@ -16,7 +16,8 @@
+ #include <string.h>
+ #include <sys/stat.h>
+ #include <sys/wait.h>
+-#include <sys/sysmacros.h>
++#include <sys/mkdev.h>
++#include <procfs.h>
+ #include <unistd.h>
+ 
+ #include <gio/gunixfdlist.h>
+@@ -537,7 +538,7 @@
+         if (drive == NULL) {
+                 /* loop devices, RAID arrays, logical volumes... */
+                 props->device_is_media_available = TRUE;
+-                props->drive_vendor = g_strdup ("Linux");
++                props->drive_vendor = g_strdup ("OpenSun OS");
+                 props->drive_revision = g_strdup ("");
+                 props->drive_serial = g_strdup ("");
+                 props->drive_wwn = g_strdup ("");
+@@ -675,7 +676,7 @@
+                 props->linux_md_slaves = ptr_array_to_strv (slaves, TRUE);
+ 
+                 g_free (props->drive_model);
+-                props->drive_model = g_strdup_printf ("Software RAID %s", props->linux_md_level);
++                props->drive_model = g_strdup_printf ("ZFS %s", props->linux_md_level);
+                 g_free (props->drive_serial);
+                 props->drive_serial = g_strdup (props->linux_md_uuid);
+         }
+@@ -1018,17 +1019,14 @@
+                 props->linux_lvm2_pv_group_physical_volumes = empty_strv ();
+ }
+ 
+-/* The name in /sys/class/block, such as sda1, or etherd!e0.0 for /dev/etherd/e0.0 */
++/* The name without /dev/dsk/ */
+ static gchar *
+ get_sysfs_name (UDisksBlock *block)
+ {
+         gchar *file = udisks_block_dup_device (block);
+         gchar *ret;
+ 
+-        if (file != NULL && g_str_has_prefix (file, "/dev/"))
+-                ret = g_strdelimit (g_strdup (file + strlen ("/dev/")), "/", '!');
+-        else
+-                ret = g_path_get_basename (file != NULL ? file : "");
++        ret = g_path_get_basename (file != NULL ? file : "");
+         g_free (file);
+         return ret;
+ }
+@@ -1060,7 +1058,7 @@
+                 props->device_file_presentation = g_strdup (props->device_file);
+         }
+         basename = get_sysfs_name (block);
+-        props->native_path = g_strdup_printf ("/sys/class/block/%s", basename);
++        props->native_path = g_strdup_printf ("/dev/dsk/%s", basename);
+         g_free (basename);
+         dev = udisks_block_get_device_number (block);
+         props->device_major = major (dev);
+@@ -1731,7 +1729,7 @@
+         g_object_unref (block);
+         iface = is_set (*out_path) ? get_iface (proxy, *out_path, "MDRaid", error) : NULL;
+         if (iface == NULL && error != NULL && *error == NULL)
+-                g_set_error (error, GDU_ERROR, GDU_ERROR_NOT_SUPPORTED, _("The device is not a RAID array"));
++                g_set_error (error, GDU_ERROR, GDU_ERROR_NOT_SUPPORTED, _("The device is not a ZFS pool"));
+         return iface;
+ }
+ 
+@@ -1766,42 +1764,11 @@
+         return ret;
+ }
+ 
+-static gboolean
+-read_sysfs_number (const gchar *device_name, const gchar *attribute, guint64 *value)
+-{
+-        gchar *file = g_build_filename ("/sys/class/block", device_name, attribute, NULL);
+-        gchar *contents = NULL;
+-        gboolean ret = g_file_get_contents (file, &contents, NULL, NULL);
+-
+-        if (ret)
+-                *value = g_ascii_strtoull (contents, NULL, 10);
+-        g_free (contents);
+-        g_free (file);
+-        return ret;
+-}
+-
+-/* Whether the kernel has the partition under the number that it has in the table.  The daemon takes the
+- * number from the name of the device when it changes the table, so it would change another one if not.
+- */
++/* The disk service makes every change through the driver, which refuses it if it can't use the new table */
+ static gboolean
+ is_in_step (GduUdProxy *proxy, UDisksPartition *partition)
+ {
+-        UDisksBlock *block = get_iface (proxy, g_dbus_proxy_get_object_path (G_DBUS_PROXY (partition)), "Block", NULL);
+-        gchar *name = block != NULL ? get_sysfs_name (block) : g_strdup ("");
+-        guint64 number = 0;
+-        guint64 start = 0;
+-        gboolean ret;
+-
+-        if (g_str_has_prefix (name, "dm-"))
+-                ret = TRUE;     /* made by kpartx, the kernel doesn't know */
+-        else
+-                ret = read_sysfs_number (name, "partition", &number) &&
+-                      read_sysfs_number (name, "start", &start) &&
+-                      number == udisks_partition_get_number (partition) &&
+-                      start * 512 == udisks_partition_get_offset (partition);
+-        g_free (name);
+-        g_clear_object (&block);
+-        return ret;
++        return TRUE;
+ }
+ 
+ static gchar *
+@@ -1841,9 +1808,11 @@
+ {
+         static const gchar *generic_types[] = {
+                 "0fc63daf-8483-4772-8e79-3d69d8477de4", /* Linux file system */
++                "6a898cc3-1dd2-11b2-99a6-080020736631", /* ZFS */
++                "6a85cf4d-1dd2-11b2-99a6-080020736631", /* UFS */
+                 "ebd0a0a2-b9e5-4433-87c0-68b6b72699c7", /* Microsoft basic data */
+                 "0657fd6d-a4ab-43c4-84e5-0933c84b4f4f", /* Linux swap */
+-                "0x01", "0x04", "0x06", "0x07", "0x0b", "0x0c", "0x0e", "0x82", "0x83",
++                "0x01", "0x04", "0x06", "0x07", "0x0b", "0x0c", "0x0e", "0x82", "0x83", "0xbf",
+                 NULL
+         };
+         UDisksPartition *partition = get_iface (proxy, path, "Partition", NULL);
+@@ -1879,7 +1848,11 @@
+ 
+         g_variant_builder_init (&options, G_VARIANT_TYPE_VARDICT);
+         value = get_option (fsoptions, "label");
+-        if (value != NULL)
++        /* the name of a pool has no spaces */
++        if (value != NULL && g_strcmp0 (fstype, "zfs") == 0)
++                g_variant_builder_add (&options, "{sv}", "label",
++                                       g_variant_new_take_string (g_strdelimit (g_strdup (value), " ", '_')));
++        else if (value != NULL)
+                 g_variant_builder_add (&options, "{sv}", "label", g_variant_new_string (value));
+         value = get_option (fsoptions, "luks_encrypt");
+         if (value != NULL)
+@@ -2095,27 +2068,21 @@
+         return ret;
+ }
+ 
++/* In /proc/PID/path are links to the program, its folders, and every file that it has open */
+ static gboolean
+ process_uses_device (const gchar *proc_dir, const gchar *mount_point)
+ {
+-        gchar *fd_dir;
+-        GDir *dir;
++        gchar *path_dir = g_build_filename (proc_dir, "path", NULL);
++        GDir *dir = g_dir_open (path_dir, 0, NULL);
+         const gchar *name;
+-        gboolean ret;
+-
+-        if (is_below (proc_dir, "cwd", mount_point) ||
+-            (!g_str_equal (mount_point, "/") && is_below (proc_dir, "root", mount_point)) ||
+-            is_below (proc_dir, "exe", mount_point))
+-                return TRUE;
++        gboolean ret = FALSE;
+ 
+-        ret = FALSE;
+-        fd_dir = g_build_filename (proc_dir, "fd", NULL);
+-        dir = g_dir_open (fd_dir, 0, NULL);
+         while (dir != NULL && !ret && (name = g_dir_read_name (dir)) != NULL)
+-                ret = is_below (fd_dir, name, mount_point);
++                ret = !(strcmp (name, "root") == 0 && g_str_equal (mount_point, "/")) &&
++                      is_below (path_dir, name, mount_point);
+         if (dir != NULL)
+                 g_dir_close (dir);
+-        g_free (fd_dir);
++        g_free (path_dir);
+         return ret;
+ }
+ 
+@@ -2147,23 +2114,23 @@
+                 proc_dir = g_build_filename ("/proc", name, NULL);
+                 if (stat (proc_dir, &proc_buf) == 0 && process_uses_device (proc_dir, mount_points[0])) {
+                         GduUdProcess *process = g_new0 (GduUdProcess, 1);
+-                        gchar *cmdline_file = g_build_filename (proc_dir, "cmdline", NULL);
++                        gchar *info_file = g_build_filename (proc_dir, "psinfo", NULL);
++                        gchar *info = NULL;
+                         gsize len = 0;
+-                        gsize n;
+ 
+                         process->pid = atoi (name);
+                         process->uid = proc_buf.st_uid;
+-                        if (g_file_get_contents (cmdline_file, &process->command_line, &len, NULL)) {
+-                                /* the arguments are separated by NUL */
+-                                for (n = 0; n + 1 < len; n++) {
+-                                        if (process->command_line[n] == '\0')
+-                                                process->command_line[n] = ' ';
+-                                }
++                        if (g_file_get_contents (info_file, &info, &len, NULL) && len >= sizeof (psinfo_t)) {
++                                psinfo_t psinfo;
++
++                                memcpy (&psinfo, info, sizeof psinfo);
++                                process->command_line = g_strndup (psinfo.pr_psargs, sizeof psinfo.pr_psargs);
+                         }
++                        g_free (info);
+                         if (process->command_line == NULL)
+                                 process->command_line = g_strdup ("");
+                         g_ptr_array_add (*processes, process);
+-                        g_free (cmdline_file);
++                        g_free (info_file);
+                 }
+                 g_free (proc_dir);
+         }
+@@ -2276,18 +2243,8 @@
+ #define MIB                 G_GUINT64_CONSTANT (1048576)
+ #define ALIGN_UP(value)     (((value) + grain - 1) / grain * grain)
+ 
+-/* The daemon starts partitions at multiples of this, as libfdisk does */
+-static guint64
+-get_grain (const gchar *device_name)
+-{
+-        guint64 optimal = 0;
+-
+-        /* some USB adapters claim odd sizes */
+-        if (read_sysfs_number (device_name, "queue/optimal_io_size", &optimal) &&
+-            optimal > MIB && optimal % 4096 == 0)
+-                return optimal;
+-        return MIB;
+-}
++/* The disk service starts partitions at multiples of this */
++#define grain MIB
+ 
+ /* The application offers all the space between two partitions.  In a DOS table a part of it can't be
+  * used: the first MiB of the disk, and in an extended partition the MiB before each logical one, where
+@@ -2305,22 +2262,15 @@
+         gboolean logical = FALSE;
+         guint64 start = *offset;
+         guint64 end;
+-        guint64 grain;
+-        guint64 sector_size = 512;
+         guint64 first;
+         guint64 last;
+-        gchar *name;
+ 
+         block = get_iface (proxy, proxy->object_path, "Block", error);
+         if (block == NULL)
+                 return FALSE;
+-        name = get_sysfs_name (block);
+-        grain = get_grain (name);
+-        read_sysfs_number (name, "queue/logical_block_size", &sector_size);
+-        g_free (name);
+         first = grain;
+         /* sector numbers have 32 bits */
+-        last = MIN (udisks_block_get_size (block), G_GUINT64_CONSTANT (0xffffffff) * MAX (sector_size, 512));
++        last = MIN (udisks_block_get_size (block), G_GUINT64_CONSTANT (0xffffffff) * 512);
+         g_object_unref (block);
+ 
+         partitions = get_partitions (proxy, proxy->object_path);
+@@ -2367,17 +2317,12 @@
+         UDisksBlock *block = get_iface (proxy, proxy->object_path, "Block", NULL);
+         GList *partitions;
+         GList *l;
+-        gchar *name;
+-        guint64 grain;
+         guint64 start;
+         guint64 end;
+         guint64 last;
+ 
+         if (block == NULL)
+                 return;
+-        name = get_sysfs_name (block);
+-        grain = get_grain (name);
+-        g_free (name);
+         last = udisks_block_get_size (block);
+         /* the copy of the table */
+         last -= MIN (last, MIB);
+@@ -2518,10 +2463,9 @@
+         UDisksBlock *block;
+         UDisksSwapspace *swapspace;
+         gchar *cleartext;
+-        gchar *id_type = NULL;
+-        gchar *name;
+-        gchar *holders;
+-        GDir *dir;
++        gchar *pool;
++        UDisksObject *pool_object;
++        UDisksMDRaid *raid;
+         gboolean in_use;
+ 
+         if (is_mounted (proxy, path))
+@@ -2547,35 +2491,17 @@
+         block = get_iface (proxy, path, "Block", error);
+         if (block == NULL)
+                 return FALSE;
+-        id_type = udisks_block_dup_id_type (block);
+ 
+-        /* RAID arrays, logical volumes and others that were made of it */
+-        name = get_sysfs_name (block);
+-        holders = g_build_filename ("/sys/class/block", name, "holders", NULL);
+-        dir = g_dir_open (holders, 0, NULL);
+-        in_use = dir != NULL && g_dir_read_name (dir) != NULL;
+-        if (dir != NULL)
+-                g_dir_close (dir);
+-        g_free (holders);
+-        g_free (name);
++        /* a part of a pool that is in use */
++        pool = udisks_block_dup_mdraid_member (block);
++        pool_object = is_set (pool) ? get_object (proxy, pool) : NULL;
++        raid = pool_object != NULL ? udisks_object_get_mdraid (pool_object) : NULL;
++        in_use = raid != NULL && udisks_mdraid_get_running (raid);
++        g_clear_object (&raid);
++        g_clear_object (&pool_object);
++        g_free (pool);
+         if (in_use)
+-                set_busy (error, _("The partition is a part of another device that is in use"));
+-
+-        /* These can be used through another device without a trace of it in the above.  Opening it like
+-         * this fails then.  It can need a password, so don't do it for all.
+-         */
+-        if (!in_use &&
+-            (g_strcmp0 (id_type, "zfs_member") == 0 || g_strcmp0 (id_type, "btrfs") == 0)) {
+-                GUnixFDList *fds = NULL;
+-                GVariant *handle = NULL;
+-
+-                if (!udisks_block_call_open_for_backup_sync (block, no_options (), NULL, &handle, &fds,
+-                                                             NULL, error))
+-                        in_use = TRUE;
+-                g_clear_pointer (&handle, g_variant_unref);
+-                g_clear_object (&fds);  /* this closes it */
+-        }
+-        g_free (id_type);
++                set_busy (error, _("It is a part of a ZFS pool that is in use"));
+         g_object_unref (block);
+         return !in_use;
+ }
+@@ -3478,40 +3404,6 @@
+         op_start (op);
+ }
+ 
+-/* udisks 2 can add a device to an array, but not have it hold data.  A program that runs as root does. */
+-static gboolean
+-grow_array (const gchar *name, guint num_devices, GError **error)
+-{
+-        gchar *number = g_strdup_printf ("%u", num_devices);
+-        gchar *argv[5];
+-        gchar *message = NULL;
+-        gint status = 0;
+-        guint n = 0;
+-        gboolean ret;
+-
+-        if (geteuid () != 0)
+-                argv[n++] = "pkexec";
+-        argv[n++] = GDU_GROW_ARRAY;
+-        argv[n++] = (gchar *) name;
+-        argv[n++] = number;
+-        argv[n] = NULL;
+-        ret = g_spawn_sync ("/", argv, NULL, G_SPAWN_SEARCH_PATH | G_SPAWN_STDOUT_TO_DEV_NULL, NULL, NULL,
+-                            NULL, &message, &status, error);
+-        if (ret && !(WIFEXITED (status) && WEXITSTATUS (status) == 0)) {
+-                ret = FALSE;
+-                if (geteuid () != 0 && WIFEXITED (status) &&
+-                    (WEXITSTATUS (status) == 126 || WEXITSTATUS (status) == 127))
+-                        g_set_error (error, GDU_ERROR, GDU_ERROR_PERMISSION_DENIED,
+-                                     _("Not authorized to expand the RAID array"));
+-                else
+-                        g_set_error (error, GDU_ERROR, GDU_ERROR_FAILED, "%s",
+-                                     message != NULL ? g_strstrip (message) : "");
+-        }
+-        g_free (message);
+-        g_free (number);
+-        return ret;
+-}
+-
+ static gboolean
+ is_expandable (UDisksMDRaid *raid, GError **error)
+ {
+@@ -3519,13 +3411,13 @@
+         gchar *action = udisks_mdraid_dup_sync_action (raid);
+         gboolean ret = FALSE;
+ 
+-        if (g_strcmp0 (level, "raid4") != 0 && g_strcmp0 (level, "raid5") != 0 && g_strcmp0 (level, "raid6") != 0)
++        if (g_strcmp0 (level, "raid0") != 0)
+                 g_set_error (error, GDU_ERROR, GDU_ERROR_NOT_SUPPORTED,
+-                             _("Only RAID-4, RAID-5 and RAID-6 arrays can be expanded"));
++                             _("Only striped pools can be expanded"));
+         else if (udisks_mdraid_get_degraded (raid) > 0)
+-                set_busy (error, _("The array is degraded. Repair it before you expand it."));
++                set_busy (error, _("The pool is degraded. Repair it before you expand it."));
+         else if (action != NULL && *action != '\0' && strcmp (action, "idle") != 0)
+-                set_busy (error, _("The array is being synchronized. Try again when that is done."));
++                set_busy (error, _("The pool is being synchronized. Try again when that is done."));
+         else
+                 ret = TRUE;
+         g_free (action);
+@@ -3537,11 +3429,7 @@
+ linux_md_expand (Op *op, GError **error)
+ {
+         UDisksMDRaid *raid;
+-        UDisksBlock *block = NULL;
+         gchar *path = NULL;
+-        gchar *name = NULL;
+-        gint64 deadline;
+-        guint num_devices = 0;
+         guint num_new;
+         guint num_added = 0;
+         guint n;
+@@ -3549,39 +3437,27 @@
+ 
+         raid = get_array_iface (op->proxy, &path, error);
+         if (raid == NULL)
+-                goto out;
+-        block = get_iface (op->proxy, op->proxy->object_path, "Block", error);
+-        ret = block != NULL && is_expandable (raid, error);
++                return FALSE;
++        ret = is_expandable (raid, error);
+         num_new = g_strv_length (op->strv);
+         for (n = 0; ret && n < num_new; n++)
+                 ret = check_can_become_member (op->proxy, op->strv[n], error);
+-        if (!ret)
+-                goto out;
+-        name = get_sysfs_name (block);
+-        num_devices = udisks_mdraid_get_num_devices (raid) + num_new;
+ 
+         while (ret && num_added < num_new) {
+-                ret = udisks_mdraid_call_add_device_sync (raid, op->strv[num_added], no_options (), NULL, error);
++                GVariantBuilder options;
++
++                g_variant_builder_init (&options, G_VARIANT_TYPE_VARDICT);
++                g_variant_builder_add (&options, "{sv}", "expand", g_variant_new_boolean (TRUE));
++                ret = udisks_mdraid_call_add_device_sync (raid, op->strv[num_added],
++                                                          g_variant_builder_end (&options), NULL, error);
+                 if (ret)
+                         num_added++;
++                else if (num_added > 0)
++                        g_prefix_error (error, _("Only a part of the new disks was added. "));
+         }
+-        ret = ret && grow_array (name, num_devices, error);
+-        if (!ret) {
+-                if (num_added > 0)
+-                        g_prefix_error (error, _("The new disks are spares of the array now, but it was not "
+-                                                 "expanded. Remove them from it to try again. "));
+-                num_devices = 0;
+-                goto out;
+-        }
+-        deadline = g_get_monotonic_time () + WAIT_MAX_USEC;
+-        while (udisks_mdraid_get_num_devices (raid) != num_devices && g_get_monotonic_time () < deadline)
+-                g_usleep (WAIT_STEP_USEC);
+- out:
+-        g_free (name);
+         g_free (path);
+-        g_clear_object (&block);
+-        g_clear_object (&raid);
+-        return num_devices > 0;
++        g_object_unref (raid);
++        return ret;
+ }
+ 
+ void
+@@ -3635,7 +3511,7 @@
+ {
+         op->out_string = wait_for (op->proxy, wait_array_block, path);
+         if (op->out_string == NULL)
+-                g_set_error (error, GDU_ERROR, GDU_ERROR_FAILED, _("The RAID array did not appear"));
++                g_set_error (error, GDU_ERROR, GDU_ERROR_FAILED, _("The ZFS pool did not appear"));
+         return op->out_string != NULL;
+ }
+ 
+@@ -3649,7 +3525,7 @@
+         gboolean ret = FALSE;
+ 
+         if (op->strv == NULL || op->strv[0] == NULL) {
+-                g_set_error (error, GDU_ERROR, GDU_ERROR_FAILED, _("The RAID array has no components"));
++                g_set_error (error, GDU_ERROR, GDU_ERROR_FAILED, _("The ZFS pool has no components"));
+                 return FALSE;
+         }
+         block = get_iface (op->proxy, op->strv[0], "Block", error);
+@@ -3667,7 +3543,7 @@
+                         finish_with_array_block (op, path, error);
+                 g_object_unref (raid);
+         } else if (error != NULL && *error == NULL) {
+-                g_set_error (error, GDU_ERROR, GDU_ERROR_FAILED, _("The device is not part of a RAID array"));
++                g_set_error (error, GDU_ERROR, GDU_ERROR_FAILED, _("The device is not part of a ZFS pool"));
+         }
+         g_free (path);
+         return ret;
+@@ -3726,7 +3602,7 @@
+         for (n = 0; n < components->len; n++)
+                 op_add_device (op, components->pdata[n]);
+         op->str[0] = g_strdup (level);
+-        op->str[1] = dup_str (name);
++        op->str[1] = g_strdelimit (dup_str (name), " ", '_');
+         op->num[0] = stripe_size;
+         op_start (op);
+ }
+diff -ruN -x '*.orig' a/src/gdu/gdu-util.c b/src/gdu/gdu-util.c
+--- a/src/gdu/gdu-util.c	2026-12-29 20:27:13.127802781 +0000
++++ b/src/gdu/gdu-util.c	2026-12-29 20:27:13.139828631 +0000
+@@ -277,6 +277,10 @@
+                         /* Translators: Ext4 is a filesystem type */
+                         s = g_strdup (_("ext4"));
+                 }
++        } else if (strcmp (fstype, "zfs") == 0 || strcmp (fstype, "zfs_member") == 0) {
++                s = g_strdup (long_string ? "ZFS" : "zfs");
++        } else if (strcmp (fstype, "ufs") == 0) {
++                s = g_strdup (long_string ? "UFS" : "ufs");
+         } else if (strcmp (fstype, "xfs") == 0) {
+                 if (long_string) {
+                         if (strlen (fsversion) > 0)
+@@ -338,9 +342,9 @@
+         } else if (strcmp (fstype, "linux_raid_member") == 0) {
+                 if (long_string) {
+                         if (strlen (fsversion) > 0)
+-                                s = g_strdup_printf (_("RAID Component (version %s)"), fsversion);
++                                s = g_strdup_printf (_("ZFS Pool Component (version %s)"), fsversion);
+                         else
+-                                s = g_strdup_printf (_("RAID Component"));
++                                s = g_strdup_printf (_("ZFS Pool Component"));
+                 } else {
+                         /* Translators: short name for 'RAID Component' */
+                         s = g_strdup (_("raid"));
+@@ -415,17 +419,17 @@
+         } else if (strcmp (job_id, "LuksChangePassphrase") == 0) {
+                 s = g_strdup (_("Changing Passphrase for Encrypted LUKS Device"));
+         } else if (strcmp (job_id, "LinuxMdAddComponent") == 0) {
+-                s = g_strdup (_("Adding Component to RAID Array"));
++                s = g_strdup (_("Adding Component to ZFS Pool"));
+         } else if (strcmp (job_id, "LinuxMdRemoveComponent") == 0) {
+-                s = g_strdup (_("Removing Component from RAID Array"));
++                s = g_strdup (_("Removing Component from ZFS Pool"));
+         } else if (strcmp (job_id, "LinuxMdStop") == 0) {
+-                s = g_strdup (_("Stopping RAID Array"));
++                s = g_strdup (_("Stopping ZFS Pool"));
+         } else if (strcmp (job_id, "LinuxMdStart") == 0) {
+-                s = g_strdup (_("Starting RAID Array"));
++                s = g_strdup (_("Starting ZFS Pool"));
+         } else if (strcmp (job_id, "LinuxMdCheck") == 0) {
+-                s = g_strdup (_("Checking RAID Array"));
++                s = g_strdup (_("Checking ZFS Pool"));
+         } else if (strcmp (job_id, "LinuxMdRepair") == 0) {
+-                s = g_strdup (_("Repairing RAID Array"));
++                s = g_strdup (_("Repairing ZFS Pool"));
+         } else if (strcmp (job_id, "LinuxLvm2VGAddPV") == 0) {
+                 s = g_strdup (_("Adding Physical Volume to Volume Group"));
+         } else if (strcmp (job_id, "LinuxLvm2VGRemovePV") == 0) {
+@@ -500,7 +504,7 @@
+         {"gpt", "6A85CF4D-1DD2-11B2-99A6-080020736631", N_("Solaris Root Partition")},
+         {"gpt", "6A87C46F-1DD2-11B2-99A6-080020736631", N_("Solaris Swap Partition")},
+         {"gpt", "6A8B642B-1DD2-11B2-99A6-080020736631", N_("Solaris Backup Partition")},
+-        {"gpt", "6A898CC3-1DD2-11B2-99A6-080020736631", N_("Solaris /usr Partition")}, /* Same as Apple ZFS */
++        {"gpt", "6A898CC3-1DD2-11B2-99A6-080020736631", N_("ZFS Partition")}, /* was Solaris /usr */
+         {"gpt", "6A8EF2E9-1DD2-11B2-99A6-080020736631", N_("Solaris /var Partition")},
+         {"gpt", "6A90BA39-1DD2-11B2-99A6-080020736631", N_("Solaris /home Partition")},
+         {"gpt", "6A9283A5-1DD2-11B2-99A6-080020736631", N_("Solaris Alternate Sector Partition")},
+@@ -630,6 +634,14 @@
+                 return g_strdup (_("This file system is compatible with Linux systems only and provides classic "
+                                    "UNIX file permissions support."));
+ 
++        else if (strcmp (fstype, "zfs") == 0)
++                return g_strdup (_("A ZFS pool of its own, for disks that stay with this computer. It protects the "
++                                   "data against damage and keeps UNIX file permissions."));
++
++        else if (strcmp (fstype, "ufs") == 0)
++                return g_strdup (_("The classic UNIX file system, with file permissions. Few other systems than "
++                                   "OpenSun OS and its relatives can read it."));
++
+         else if (strcmp (fstype, "swap") == 0)
+                 return g_strdup (_("Swap area used by the operating system for virtual memory."));
+ 
+@@ -702,6 +714,8 @@
+                         type = "0x07";
+                 } else if (g_strcmp0 (fstype, "minix") == 0) {
+                         type = "0x81";
++                } else if (g_strcmp0 (fstype, "zfs") == 0 || g_strcmp0 (fstype, "ufs") == 0) {
++                        type = "0xbf";
+                 } else {
+                         type = "0x83";
+                 }
+@@ -714,6 +728,11 @@
+                            g_strcmp0 (fstype, "exfat") == 0) {
+                         /* Microsoft Basic Data Partition */
+                         type = "EBD0A0A2-B9E5-4433-87C0-68B6B72699C7";
++                } else if (g_strcmp0 (fstype, "zfs") == 0) {
++                        /* what ZFS itself uses */
++                        type = "6A898CC3-1DD2-11B2-99A6-080020736631";
++                } else if (g_strcmp0 (fstype, "ufs") == 0) {
++                        type = "6A85CF4D-1DD2-11B2-99A6-080020736631";
+                 } else {
+                         /* Linux Filesystem */
+                         type = "0FC63DAF-8483-4772-8E79-3D69D8477DE4";
+@@ -1012,87 +1031,35 @@
+ gdu_linux_md_get_raid_level_for_display (const gchar *linux_md_raid_level,
+                                          gboolean long_string)
+ {
+-        gchar *ret;
+-
+-        if (strcmp (linux_md_raid_level, "raid0") == 0) {
+-                if (long_string)
+-                        ret = g_strdup (C_("RAID level", "Stripe (RAID-0)"));
+-                else
+-                        ret = g_strdup (C_("RAID level", "RAID-0"));
+-        } else if (strcmp (linux_md_raid_level, "raid1") == 0) {
+-                if (long_string)
+-                        ret = g_strdup (C_("RAID level", "Mirror (RAID-1)"));
+-                else
+-                        ret = g_strdup (C_("RAID level", "RAID-1"));
+-        } else if (strcmp (linux_md_raid_level, "raid4") == 0) {
+-                if (long_string)
+-                        ret = g_strdup (C_("RAID level", "Parity Disk (RAID-4)"));
+-                else
+-                        ret = g_strdup (C_("RAID level", "RAID-4"));
+-        } else if (strcmp (linux_md_raid_level, "raid5") == 0) {
+-                if (long_string)
+-                        ret = g_strdup (C_("RAID level", "Distributed Parity (RAID-5)"));
+-                else
+-                        ret = g_strdup (C_("RAID level", "RAID-5"));
+-        } else if (strcmp (linux_md_raid_level, "raid6") == 0) {
+-                if (long_string)
+-                        ret = g_strdup (C_("RAID level", "Dual Distributed Parity (RAID-6)"));
+-                else
+-                        ret = g_strdup (C_("RAID level", "RAID-6"));
+-        } else if (strcmp (linux_md_raid_level, "raid10") == 0) {
+-                if (long_string)
+-                        ret = g_strdup (C_("RAID level", "Stripe of Mirrors (RAID-10)"));
+-                else
+-                        ret = g_strdup (C_("RAID level", "RAID-10"));
+-        } else if (strcmp (linux_md_raid_level, "linear") == 0) {
+-                if (long_string)
+-                        ret = g_strdup (C_("RAID level", "Concatenated (Linear)"));
+-                else
+-                        ret = g_strdup (C_("RAID level", "Linear"));
+-        } else {
+-                ret = g_strdup (linux_md_raid_level);
+-        }
+-
+-        return ret;
++        /* The disk service uses the names of RAID levels for the kinds of ZFS pools */
++        if (strcmp (linux_md_raid_level, "raid0") == 0)
++                return g_strdup (long_string ? C_("RAID level", "Stripe (no redundancy)") : C_("RAID level", "Striped"));
++        else if (strcmp (linux_md_raid_level, "raid1") == 0)
++                return g_strdup (long_string ? C_("RAID level", "Mirror") : C_("RAID level", "Mirrored"));
++        else if (strcmp (linux_md_raid_level, "raid5") == 0)
++                return g_strdup (long_string ? C_("RAID level", "RAID-Z1 (one disk may fail)") : C_("RAID level", "RAID-Z1"));
++        else if (strcmp (linux_md_raid_level, "raid6") == 0)
++                return g_strdup (long_string ? C_("RAID level", "RAID-Z2 (two disks may fail)") : C_("RAID level", "RAID-Z2"));
++        else if (strcmp (linux_md_raid_level, "raid7") == 0)
++                return g_strdup (long_string ? C_("RAID level", "RAID-Z3 (three disks may fail)") : C_("RAID level", "RAID-Z3"));
++        return g_strdup (linux_md_raid_level);
+ }
+ 
+ char *
+ gdu_linux_md_get_raid_level_description (const gchar *linux_md_raid_level)
+ {
+-        gchar *ret;
+-
+-        if (strcmp (linux_md_raid_level, "raid0") == 0) {
+-                ret = g_strdup (_("Striped set without parity. "
+-                                  "Provides improved performance but no fault tolerance. "
+-                                  "If a single disk in the array fails, the entire RAID-0 array fails."));
+-        } else if (strcmp (linux_md_raid_level, "raid1") == 0) {
+-                ret = g_strdup (_("Mirrored set without parity. "
+-                                  "Provides fault tolerance and improved performance for reading. "
+-                                  "RAID-1 arrays can sustain all but one disk failing."));
+-        } else if (strcmp (linux_md_raid_level, "raid4") == 0) {
+-                ret = g_strdup (_("Striped set with parity on a single disk. "
+-                                  "Provides improved performance and fault tolerance. "
+-                                  "RAID-4 arrays can sustain a single disk failure."));
+-        } else if (strcmp (linux_md_raid_level, "raid5") == 0) {
+-                ret = g_strdup (_("Striped set with distributed parity. "
+-                                  "Provides improved performance and fault tolerance. "
+-                                  "RAID-5 arrays can sustain a single disk failure."));
+-        } else if (strcmp (linux_md_raid_level, "raid6") == 0) {
+-                ret = g_strdup (_("Striped set with dual distributed parity. "
+-                                  "Provides improved performance and fault tolerance. "
+-                                  "RAID-6 arrays can sustain two disk failures."));
+-        } else if (strcmp (linux_md_raid_level, "raid10") == 0) {
+-                ret = g_strdup (_("Striped set with distributed parity. "
+-                                  "Provides improved performance and fault tolerance. "
+-                                  "RAID-10 arrays can sustain multiple drive losses so long as no mirror loses all its drives."));
+-        /*} else if (strcmp (linux_md_raid_level, "linear") == 0) {*/
+-
+-        } else {
+-                ret = g_strdup_printf (_("Unknown RAID level %s."), linux_md_raid_level);
+-                g_warning ("Please add support: %s", ret);
+-        }
+-
+-        return ret;
++        if (strcmp (linux_md_raid_level, "raid0") == 0)
++                return g_strdup (_("Spreads the data over all disks. If a single disk fails, everything in the "
++                                   "pool is lost."));
++        else if (strcmp (linux_md_raid_level, "raid1") == 0)
++                return g_strdup (_("Keeps a copy of everything on each disk. The data survives as long as one disk works."));
++        else if (strcmp (linux_md_raid_level, "raid5") == 0)
++                return g_strdup (_("Uses the space of one disk for parity. The data survives if one disk fails."));
++        else if (strcmp (linux_md_raid_level, "raid6") == 0)
++                return g_strdup (_("Uses the space of two disks for parity. The data survives if two disks fail."));
++        else if (strcmp (linux_md_raid_level, "raid7") == 0)
++                return g_strdup (_("Uses the space of three disks for parity. The data survives if three disks fail."));
++        return g_strdup_printf (_("Unknown kind of pool: %s"), linux_md_raid_level);
+ }
+ 
+ /* ---------------------------------------------------------------------------------------------------- */
+diff -ruN -x '*.orig' a/src/gdu/gdu-volume.c b/src/gdu/gdu-volume.c
+--- a/src/gdu/gdu-volume.c	2026-12-29 20:27:13.127834734 +0000
++++ b/src/gdu/gdu-volume.c	2026-12-29 20:27:13.139864269 +0000
+@@ -364,18 +364,18 @@
+                                          * First %s is the size, formatted like '45 GB'
+                                          * Second %s is the RAID level string, e.g 'RAID-5'
+                                          */
+-                                        result = g_strdup_printf (_("%s %s Component"), strsize, level_str);
++                                        result = g_strdup_printf (_("%s ZFS %s Component"), strsize, level_str);
+                                         /* Translators: description for a RAID component
+                                          * First %s is the array name, e.g. 'My Photos RAID',
+                                          */
+-                                        result_desc = g_strdup_printf (_("Part of \"%s\" array"),
++                                        result_desc = g_strdup_printf (_("Part of \"%s\" pool"),
+                                                                        array_name);
+                                 } else {
+                                         /* Translators: label for a RAID component
+                                          * First %s is the size, formatted like '45 GB'
+                                          * Second %s is the RAID level string, e.g 'RAID-5'
+                                          */
+-                                        result = g_strdup_printf (_("%s %s Component"), strsize, level_str);
++                                        result = g_strdup_printf (_("%s ZFS %s Component"), strsize, level_str);
+                                         result_desc = g_strdup (level_str);
+                                 }
+ 
+diff -ruN -x '*.orig' a/src/gdu-gtk/Makefile.am b/src/gdu-gtk/Makefile.am
+--- a/src/gdu-gtk/Makefile.am	2026-12-29 20:27:13.126171637 +0000
++++ b/src/gdu-gtk/Makefile.am	2026-12-29 20:27:13.138300111 +0000
+@@ -116,7 +116,6 @@
+ 	$(GTK2_CFLAGS)					\
+ 	$(WARN_CFLAGS)					\
+ 	$(AM_CFLAGS)					\
+-	$(LIBATASMART_CFLAGS)				\
+ 	$(AVAHI_UI_CFLAGS)				\
+ 	$(NULL)
+ 
+@@ -128,7 +127,6 @@
+ 	$(GNOME_KEYRING_LIBS)				\
+ 	$(GTK2_LIBS)					\
+ 	$(INTLLIBS)					\
+-	$(LIBATASMART_LIBS)				\
+ 	$(AVAHI_UI_LIBS)				\
+ 	$(NULL)
+ 
+diff -ruN -x '*.orig' a/src/gdu-gtk/gdu-add-component-linux-md-dialog.c b/src/gdu-gtk/gdu-add-component-linux-md-dialog.c
+--- a/src/gdu-gtk/gdu-add-component-linux-md-dialog.c	2026-12-29 20:27:13.126182540 +0000
++++ b/src/gdu-gtk/gdu-add-component-linux-md-dialog.c	2026-12-29 20:27:13.138312248 +0000
+@@ -20,7 +20,6 @@
+ #include "config.h"
+ #include <glib/gi18n-lib.h>
+ 
+-#include <atasmart.h>
+ #include <glib/gstdio.h>
+ #include <sys/types.h>
+ #include <sys/stat.h>
+@@ -153,12 +152,12 @@
+         md_drive = GDU_LINUX_MD_DRIVE (gdu_dialog_get_presentable (GDU_DIALOG (dialog)));
+ 
+         if (GDU_PRESENTABLE (drive) == GDU_PRESENTABLE (md_drive)) {
+-                ignored_reason = g_strdup (_("The RAID Array to add a component to."));
++                ignored_reason = g_strdup (_("The ZFS Pool to add a component to."));
+                 goto out;
+         }
+ 
+         /* TODO: check if drive has one or more components for our array - if so, return something
+-         * like "Device is already part of the array".
++         * like "Device is already part of the pool".
+          */
+ 
+  out:
+@@ -226,7 +225,7 @@
+         flags = GDU_DISK_SELECTION_WIDGET_FLAGS_NONE;
+         if (dialog->priv->flags & GDU_ADD_COMPONENT_LINUX_MD_FLAGS_SPARE) {
+                 s = g_strdup_printf (_("Add spare to %s"), array_name);
+-                s2 = g_strdup_printf (_("Select a device to create a %s spare on for the RAID Array \"%s\" (%s)"),
++                s2 = g_strdup_printf (_("Select a device to create a %s spare on for the ZFS Pool \"%s\" (%s)"),
+                                      component_size_str,
+                                      array_name,
+                                      array_name_vpd);
+@@ -235,9 +234,9 @@
+                                        GTK_RESPONSE_APPLY);
+         } else if (dialog->priv->flags & GDU_ADD_COMPONENT_LINUX_MD_FLAGS_EXPANSION) {
+                 s = g_strdup_printf (_("Expand %s"), array_name);
+-                s2 = g_strdup_printf (_("Select one or more devices to use %s on for expanding the RAID Array \"%s\" (%s). "
+-                                        "This can take hours. Back up the data on the array first. The file system on it "
+-                                        "keeps its size."),
++                s2 = g_strdup_printf (_("Select one or more devices to use %s on for expanding the ZFS Pool \"%s\" (%s). "
++                                        "They become a part of it for good: a disk can only be taken out again if "
++                                        "the others have room for its data."),
+                                      component_size_str,
+                                      array_name,
+                                      array_name_vpd);
+diff -ruN -x '*.orig' a/src/gdu-gtk/gdu-add-pv-linux-lvm2-dialog.c b/src/gdu-gtk/gdu-add-pv-linux-lvm2-dialog.c
+--- a/src/gdu-gtk/gdu-add-pv-linux-lvm2-dialog.c	2026-12-29 20:27:13.126196851 +0000
++++ b/src/gdu-gtk/gdu-add-pv-linux-lvm2-dialog.c	2026-12-29 20:27:13.138324755 +0000
+@@ -20,7 +20,6 @@
+ #include "config.h"
+ #include <glib/gi18n-lib.h>
+ 
+-#include <atasmart.h>
+ #include <glib/gstdio.h>
+ #include <sys/types.h>
+ #include <sys/stat.h>
+diff -ruN -x '*.orig' a/src/gdu-gtk/gdu-ata-smart-dialog.c b/src/gdu-gtk/gdu-ata-smart-dialog.c
+--- a/src/gdu-gtk/gdu-ata-smart-dialog.c	2026-12-29 20:27:13.126213897 +0000
++++ b/src/gdu-gtk/gdu-ata-smart-dialog.c	2026-12-29 20:27:13.138338742 +0000
+@@ -22,7 +22,7 @@
+ #include "config.h"
+ #include <glib/gi18n-lib.h>
+ 
+-#include <atasmart.h>
++#include "gdu-smart-types.h"
+ #include <glib/gstdio.h>
+ #include <sys/types.h>
+ #include <sys/stat.h>
+diff -ruN -x '*.orig' a/src/gdu-gtk/gdu-confirmation-dialog.c b/src/gdu-gtk/gdu-confirmation-dialog.c
+--- a/src/gdu-gtk/gdu-confirmation-dialog.c	2026-12-29 20:27:13.125698176 +0000
++++ b/src/gdu-gtk/gdu-confirmation-dialog.c	2026-12-29 20:27:13.137720163 +0000
+@@ -22,7 +22,6 @@
+ #include "config.h"
+ #include <glib/gi18n-lib.h>
+ 
+-#include <atasmart.h>
+ #include <glib/gstdio.h>
+ #include <sys/types.h>
+ #include <sys/stat.h>
+diff -ruN -x '*.orig' a/src/gdu-gtk/gdu-create-linux-md-dialog.c b/src/gdu-gtk/gdu-create-linux-md-dialog.c
+--- a/src/gdu-gtk/gdu-create-linux-md-dialog.c	2026-12-29 20:27:13.125869454 +0000
++++ b/src/gdu-gtk/gdu-create-linux-md-dialog.c	2026-12-29 20:27:13.137902658 +0000
+@@ -201,7 +201,7 @@
+                                          PROP_NAME,
+                                          g_param_spec_string ("name",
+                                                               _("Name"),
+-                                                              _("The requested name for the array"),
++                                                              _("The requested name for the pool"),
+                                                               NULL,
+                                                               G_PARAM_READABLE |
+                                                               G_PARAM_STATIC_NAME |
+@@ -212,7 +212,7 @@
+                                          PROP_SIZE,
+                                          g_param_spec_uint64 ("size",
+                                                               _("Size"),
+-                                                              _("The requested size of the array"),
++                                                              _("The requested size of the pool"),
+                                                               0,
+                                                               G_MAXUINT64,
+                                                               0,
+@@ -238,7 +238,7 @@
+                                          PROP_STRIPE_SIZE,
+                                          g_param_spec_uint64 ("stripe-size",
+                                                               _("Stripe Size"),
+-                                                              _("The requested stripe size of the array"),
++                                                              _("The requested stripe size of the pool"),
+                                                               0,
+                                                               G_MAXUINT64,
+                                                               0,
+@@ -251,7 +251,7 @@
+                                          PROP_DRIVES,
+                                          g_param_spec_boxed ("drives",
+                                                              _("Drives"),
+-                                                             _("Array of drives to use for the array"),
++                                                             _("Array of drives to use for the pool"),
+                                                              G_TYPE_PTR_ARRAY,
+                                                              G_PARAM_READABLE |
+                                                              G_PARAM_STATIC_NAME |
+@@ -375,6 +375,10 @@
+                 dialog->priv->level = g_strdup ("raid6");
+                 dialog->priv->num_disks_needed = 4;
+                 break;
++        case 4:
++                dialog->priv->level = g_strdup ("raid7");
++                dialog->priv->num_disks_needed = 5;
++                break;
+         default:
+                 g_assert_not_reached ();
+                 break;
+@@ -514,7 +518,7 @@
+         gtk_container_set_border_width (GTK_CONTAINER (action_area), 5);
+         gtk_box_set_spacing (GTK_BOX (action_area), 6);
+ 
+-        gtk_window_set_title (GTK_WINDOW (dialog), _("Create RAID Array"));
++        gtk_window_set_title (GTK_WINDOW (dialog), _("Create ZFS Pool"));
+         gtk_window_set_icon_name (GTK_WINDOW (dialog), "gdu-raid-array");
+ 
+         gtk_dialog_add_button (GTK_DIALOG (dialog), GTK_STOCK_CANCEL, GTK_RESPONSE_CANCEL);
+@@ -553,7 +557,7 @@
+         /*  RAID level  */
+         label = gtk_label_new (NULL);
+         gtk_misc_set_alignment (GTK_MISC (label), 0.0, 0.5);
+-        gtk_label_set_markup_with_mnemonic (GTK_LABEL (label), _("RAID _Level:"));
++        gtk_label_set_markup_with_mnemonic (GTK_LABEL (label), _("_Kind:"));
+         gtk_table_attach (GTK_TABLE (table), label, 0, 1, row, row + 1,
+                           GTK_FILL, GTK_EXPAND | GTK_FILL, 2, 2);
+         combo_box = gtk_combo_box_new_text ();
+@@ -571,6 +575,9 @@
+         s = gdu_linux_md_get_raid_level_for_display ("raid6", TRUE);
+         gtk_combo_box_append_text (GTK_COMBO_BOX (combo_box), s);
+         g_free (s);
++        s = gdu_linux_md_get_raid_level_for_display ("raid7", TRUE);
++        gtk_combo_box_append_text (GTK_COMBO_BOX (combo_box), s);
++        g_free (s);
+         g_signal_connect (combo_box,
+                           "changed",
+                           G_CALLBACK (on_level_combo_box_changed),
+@@ -592,15 +599,15 @@
+         /*  Array name  */
+         label = gtk_label_new (NULL);
+         gtk_misc_set_alignment (GTK_MISC (label), 0.0, 0.5);
+-        gtk_label_set_markup_with_mnemonic (GTK_LABEL (label), _("Array _Name:"));
++        gtk_label_set_markup_with_mnemonic (GTK_LABEL (label), _("Pool _Name:"));
+         gtk_table_attach (GTK_TABLE (table), label, 0, 1, row, row + 1,
+                           GTK_FILL, GTK_EXPAND | GTK_FILL, 2, 2);
+         entry = gtk_entry_new ();
+         /* Translators: This is the default name to use for the new array.
+-         * Keep length of UTF-8 representation of the translation of "New RAID Array" to less than
++         * Keep length of UTF-8 representation of the translation of "New ZFS Pool" to less than
+          * 32 bytes since that's the on-disk-format limit.
+          */
+-        gtk_entry_set_text (GTK_ENTRY (entry), _("New RAID Array"));
++        gtk_entry_set_text (GTK_ENTRY (entry), "pool");
+         gtk_entry_set_max_length (GTK_ENTRY (entry), 32); /* on-disk-format restriction */
+         g_signal_connect (entry,
+                           "activate",
+@@ -653,6 +660,9 @@
+         gtk_table_attach (GTK_TABLE (table), combo_box, 1, 2, row, row +1,
+                           GTK_EXPAND | GTK_FILL, GTK_EXPAND | GTK_FILL, 2, 2);
+         gtk_label_set_mnemonic_widget (GTK_LABEL (label), combo_box);
++        /* ZFS chooses it for every file */
++        gtk_widget_set_no_show_all (label, TRUE);
++        gtk_widget_set_no_show_all (combo_box, TRUE);
+         dialog->priv->stripe_size_label = label;
+         dialog->priv->stripe_size_combo_box = combo_box;
+         row++;
+@@ -660,7 +670,7 @@
+         /*  Array size  */
+         label = gtk_label_new (NULL);
+         gtk_misc_set_alignment (GTK_MISC (label), 0.0, 0.5);
+-        gtk_label_set_markup_with_mnemonic (GTK_LABEL (label), _("Array _Size:"));
++        gtk_label_set_markup_with_mnemonic (GTK_LABEL (label), _("Pool _Size:"));
+         gtk_table_attach (GTK_TABLE (table), label, 0, 1, row, row + 1,
+                           GTK_FILL, GTK_EXPAND | GTK_FILL, 2, 2);
+ 
+@@ -704,7 +714,7 @@
+ 
+         /* TODO: Actually make this work */
+         check_button = gtk_check_button_new_with_mnemonic (_("Use entire disks instead of _partitions"));
+-        gtk_widget_set_tooltip_text (check_button, _("If checked, the entirety of each selected disk will be used for the RAID array. Otherwise partitions will be created."));
++        gtk_widget_set_tooltip_text (check_button, _("If checked, the entirety of each selected disk will be used for the ZFS pool. Otherwise partitions will be created."));
+         dialog->priv->use_whole_disk_check_button = check_button;
+ #if 0
+         gtk_box_pack_start (GTK_BOX (vbox2), check_button, FALSE, FALSE, 0);
+@@ -794,6 +804,9 @@
+                 } else if (g_strcmp0 (dialog->priv->level, "raid6") == 0) {
+                         if (num_disks > 2)
+                                 factor = num_disks - 2;
++                } else if (g_strcmp0 (dialog->priv->level, "raid7") == 0) {
++                        if (num_disks > 3)
++                                factor = num_disks - 3;
+                 } else {
+                         g_assert_not_reached ();
+                 }
+@@ -873,7 +886,7 @@
+                         /* Translators: This is for the tip text shown in the dialog.
+                          * First %s is the short localized name for the RAID level, e.g. "RAID-1".
+                          */
+-                        tip_text = g_strdup_printf (_("Insufficient number of disks to create a %s array."),
++                        tip_text = g_strdup_printf (_("Insufficient number of disks to create a %s pool."),
+                                                     level_str);
+                         tip_stock_icon = GTK_STOCK_DIALOG_ERROR;
+                 }
+@@ -889,15 +902,15 @@
+                 if (tip_text == NULL) {
+                         if (num_disks == 0) {
+                                 tip_text = g_strdup_printf (dngettext (GETTEXT_PACKAGE,
+-                                                                       "To create a %s array, select a disk.",
+-                                                                       "To create a %s array, select %d disks.",
++                                                                       "To create a %s pool, select a disk.",
++                                                                       "To create a %s pool, select %d disks.",
+                                                                        dialog->priv->num_disks_needed - num_disks),
+                                                             level_str,
+                                                             dialog->priv->num_disks_needed - num_disks);
+                         } else {
+                                 tip_text = g_strdup_printf (dngettext (GETTEXT_PACKAGE,
+-                                                                       "To create a %s array, select one more disk.",
+-                                                                       "To create a %s array, select %d more disks.",
++                                                                       "To create a %s pool, select one more disk.",
++                                                                       "To create a %s pool, select %d more disks.",
+                                                                        dialog->priv->num_disks_needed - num_disks),
+                                                             level_str,
+                                                             dialog->priv->num_disks_needed - num_disks);
+@@ -920,7 +933,7 @@
+                          * Second %s is the short localized name for the RAID level, e.g. "RAID-1".
+                          * Third parameter is the number of disks to use (always greater than 1).
+                          */
+-                        tip_text = g_strdup_printf (_("To create a %s %s array on %d disks, press \"Create\""),
++                        tip_text = g_strdup_printf (_("To create a %s %s pool on %d disks, press \"Create\""),
+                                                     strsize,
+                                                     level_str,
+                                                     num_disks);
+diff -ruN -x '*.orig' a/src/gdu-gtk/gdu-dialog.c b/src/gdu-gtk/gdu-dialog.c
+--- a/src/gdu-gtk/gdu-dialog.c	2026-12-29 20:27:13.125835625 +0000
++++ b/src/gdu-gtk/gdu-dialog.c	2026-12-29 20:27:13.137866379 +0000
+@@ -22,7 +22,6 @@
+ #include "config.h"
+ #include <glib/gi18n-lib.h>
+ 
+-#include <atasmart.h>
+ #include <glib/gstdio.h>
+ #include <sys/types.h>
+ #include <sys/stat.h>
+diff -ruN -x '*.orig' a/src/gdu-gtk/gdu-edit-linux-md-dialog.c b/src/gdu-gtk/gdu-edit-linux-md-dialog.c
+--- a/src/gdu-gtk/gdu-edit-linux-md-dialog.c	2026-12-29 20:27:13.126386273 +0000
++++ b/src/gdu-gtk/gdu-edit-linux-md-dialog.c	2026-12-29 20:27:13.138436999 +0000
+@@ -473,7 +473,7 @@
+ 
+         button_element = gdu_button_element_new (GTK_STOCK_NEW,
+                                                  _("Add _Spare"),
+-                                                 _("Add a spare to the array"));
++                                                 _("Add a spare to the pool"));
+         g_signal_connect (button_element,
+                           "clicked",
+                           G_CALLBACK (on_add_spare_button_clicked),
+@@ -482,8 +482,8 @@
+         dialog->priv->add_spare_button = button_element;
+ 
+         button_element = gdu_button_element_new (GTK_STOCK_NEW,
+-                                                 _("_Expand Array"),
+-                                                 _("Increase the capacity of the array"));
++                                                 _("_Expand Pool"),
++                                                 _("Increase the capacity of the pool"));
+         g_signal_connect (button_element,
+                           "clicked",
+                           G_CALLBACK (on_expand_button_clicked),
+@@ -493,7 +493,7 @@
+ 
+         button_element = gdu_button_element_new (GTK_STOCK_ADD,
+                                                  _("_Attach Component"),
+-                                                 _("Attach the component to the array"));
++                                                 _("Attach the component to the pool"));
+         g_signal_connect (button_element,
+                           "clicked",
+                           G_CALLBACK (on_component_attach_button_clicked),
+@@ -503,7 +503,7 @@
+ 
+         button_element = gdu_button_element_new (GTK_STOCK_DELETE,
+                                                  _("_Remove Component"),
+-                                                 _("Remove the component from the array"));
++                                                 _("Remove the component from the pool"));
+         g_signal_connect (button_element,
+                           "clicked",
+                           G_CALLBACK (on_component_remove_button_clicked),
+@@ -796,12 +796,10 @@
+         show_component_attach_button = FALSE;
+         show_component_remove_button = FALSE;
+ 
+-        /* a mirror would only get more copies, and RAID-0 can't be expanded in place */
++        /* a mirror would only get more copies, and RAID-Z can't be expanded */
+         array_device = gdu_presentable_get_device (gdu_dialog_get_presentable (GDU_DIALOG (dialog)));
+         level = array_device != NULL ? gdu_device_linux_md_get_level (array_device) : NULL;
+-        show_expand_button = g_strcmp0 (level, "raid4") == 0 ||
+-                             g_strcmp0 (level, "raid5") == 0 ||
+-                             g_strcmp0 (level, "raid6") == 0;
++        show_expand_button = g_strcmp0 (level, "raid0") == 0;
+         gdu_button_element_set_visible (dialog->priv->expand_button, show_expand_button);
+         if (array_device != NULL)
+                 g_object_unref (array_device);
+diff -ruN -x '*.orig' a/src/gdu-gtk/gdu-edit-name-dialog.c b/src/gdu-gtk/gdu-edit-name-dialog.c
+--- a/src/gdu-gtk/gdu-edit-name-dialog.c	2026-12-29 20:27:13.125796547 +0000
++++ b/src/gdu-gtk/gdu-edit-name-dialog.c	2026-12-29 20:27:13.137825988 +0000
+@@ -22,7 +22,6 @@
+ #include "config.h"
+ #include <glib/gi18n-lib.h>
+ 
+-#include <atasmart.h>
+ #include <glib/gstdio.h>
+ #include <sys/types.h>
+ #include <sys/stat.h>
+diff -ruN -x '*.orig' a/src/gdu-gtk/gdu-edit-partition-dialog.c b/src/gdu-gtk/gdu-edit-partition-dialog.c
+--- a/src/gdu-gtk/gdu-edit-partition-dialog.c	2026-12-29 20:27:13.126098345 +0000
++++ b/src/gdu-gtk/gdu-edit-partition-dialog.c	2026-12-29 20:27:13.138222982 +0000
+@@ -22,7 +22,6 @@
+ #include "config.h"
+ #include <glib/gi18n-lib.h>
+ 
+-#include <atasmart.h>
+ #include <glib/gstdio.h>
+ #include <sys/types.h>
+ #include <sys/stat.h>
+diff -ruN -x '*.orig' a/src/gdu-gtk/gdu-error-dialog.c b/src/gdu-gtk/gdu-error-dialog.c
+--- a/src/gdu-gtk/gdu-error-dialog.c	2026-12-29 20:27:13.125665070 +0000
++++ b/src/gdu-gtk/gdu-error-dialog.c	2026-12-29 20:27:13.137689738 +0000
+@@ -22,7 +22,6 @@
+ #include "config.h"
+ #include <glib/gi18n-lib.h>
+ 
+-#include <atasmart.h>
+ #include <glib/gstdio.h>
+ #include <sys/types.h>
+ #include <sys/stat.h>
+diff -ruN -x '*.orig' a/src/gdu-gtk/gdu-format-dialog.c b/src/gdu-gtk/gdu-format-dialog.c
+--- a/src/gdu-gtk/gdu-format-dialog.c	2026-12-29 20:27:13.125679274 +0000
++++ b/src/gdu-gtk/gdu-format-dialog.c	2026-12-29 20:27:13.137703816 +0000
+@@ -352,20 +352,10 @@
+                         dialog->priv->take_ownership = FALSE;
+                         break;
+                 case 1:
+-                        dialog->priv->fs_type = g_strdup ("ext2");
++                        dialog->priv->fs_type = g_strdup ("zfs");
+                         dialog->priv->encrypt = FALSE;
+                         dialog->priv->take_ownership = TRUE;
+                         break;
+-                case 2:
+-                        dialog->priv->fs_type = g_strdup ("ext4");
+-                        dialog->priv->encrypt = FALSE;
+-                        dialog->priv->take_ownership = TRUE;
+-                        break;
+-                case 3:
+-                        dialog->priv->fs_type = g_strdup ("vfat");
+-                        dialog->priv->encrypt = TRUE;
+-                        dialog->priv->take_ownership = FALSE;
+-                        break;
+                 default:
+                         g_assert_not_reached ();
+                         break;
+@@ -559,11 +549,7 @@
+                 gtk_combo_box_append_text (GTK_COMBO_BOX (combo_box),
+                                            _("Compatible with all systems (FAT)"));
+                 gtk_combo_box_append_text (GTK_COMBO_BOX (combo_box),
+-                                           _("Compatible with Linux (ext2)"));
+-                gtk_combo_box_append_text (GTK_COMBO_BOX (combo_box),
+-                                           _("Compatible with Linux (ext4)"));
+-                gtk_combo_box_append_text (GTK_COMBO_BOX (combo_box),
+-                                           _("Encrypted, compatible with Linux (FAT)"));
++                                           _("For this computer only (ZFS)"));
+                 gtk_combo_box_set_active (GTK_COMBO_BOX (combo_box), 0);
+                 dialog->priv->fs_type = g_strdup ("vfat");
+                 dialog->priv->fs_options = NULL;
+@@ -577,8 +563,8 @@
+                         include_extended_partitions_for_scheme = "mbr";
+                 combo_box = gdu_util_fstype_combo_box_create (gdu_dialog_get_pool (GDU_DIALOG (dialog)),
+                                                               include_extended_partitions_for_scheme);
+-                gdu_util_fstype_combo_box_select (combo_box, "ext4");
+-                dialog->priv->fs_type = g_strdup ("ext4");
++                gdu_util_fstype_combo_box_select (combo_box, "zfs");
++                dialog->priv->fs_type = g_strdup ("zfs");
+                 dialog->priv->fs_options = NULL;
+                 dialog->priv->encrypt = FALSE;
+                 dialog->priv->take_ownership = TRUE;
+diff -ruN -x '*.orig' a/src/gdu-gtk/gdu-size-widget.c b/src/gdu-gtk/gdu-size-widget.c
+--- a/src/gdu-gtk/gdu-size-widget.c	2026-12-29 20:27:13.125897780 +0000
++++ b/src/gdu-gtk/gdu-size-widget.c	2026-12-29 20:27:13.137934152 +0000
+@@ -564,7 +564,7 @@
+ 
+                 shown_extent = extent / unit_factor;
+ 
+-                increment = (exp10 (floor (log10 (shown_extent))) / 10.0) * unit_factor;
++                increment = (pow (10.0, floor (log10 (shown_extent))) / 10.0) * unit_factor;
+ 
+                 gtk_range_set_increments (GTK_RANGE (widget->priv->hscale),
+                                           increment,
+diff -ruN -x '*.orig' a/src/gdu-gtk/gdu-smart-types.h b/src/gdu-gtk/gdu-smart-types.h
+--- a/src/gdu-gtk/gdu-smart-types.h	1970-01-01 00:00:00.000000000 +0000
++++ b/src/gdu-gtk/gdu-smart-types.h	2026-12-29 20:27:13.138480806 +0000
+@@ -0,0 +1,28 @@
++/* SPDX-License-Identifier: CDDL-1.0
++ * Copyright 2026 Abdon Morales
++ *
++ * What the health window needs to describe a disk's own figures.
++ */
++#ifndef GDU_SMART_TYPES_H
++#define GDU_SMART_TYPES_H
++
++typedef enum {
++        SK_SMART_ATTRIBUTE_UNIT_UNKNOWN,
++        SK_SMART_ATTRIBUTE_UNIT_NONE,
++        SK_SMART_ATTRIBUTE_UNIT_MSECONDS,
++        SK_SMART_ATTRIBUTE_UNIT_SECTORS,
++        SK_SMART_ATTRIBUTE_UNIT_MKELVIN
++} SkSmartAttributeUnit;
++
++typedef struct {
++        guint8 id;
++        const char *name;
++        gboolean online, prefailure, warn;
++        guint8 current_value, worst_value, threshold;
++        gboolean current_value_valid, worst_value_valid, threshold_valid;
++        gboolean good_now, good_now_valid, good_in_the_past, good_in_the_past_valid;
++        SkSmartAttributeUnit pretty_unit;
++        guint64 pretty_value;
++} SkSmartAttributeParsedData;
++
++#endif
+diff -ruN -x '*.orig' a/src/gdu-gtk/gdu-volume-grid.c b/src/gdu-gtk/gdu-volume-grid.c
+--- a/src/gdu-gtk/gdu-volume-grid.c	2026-12-29 20:27:13.126137460 +0000
++++ b/src/gdu-gtk/gdu-volume-grid.c	2026-12-29 20:27:13.138264256 +0000
+@@ -1171,7 +1171,7 @@
+ 
+                 if (GDU_IS_LINUX_MD_DRIVE (grid->priv->drive)) {
+                         /* Translators: This is shown in the grid for a RAID array that is not running */
+-                        text = _("RAID Array is not running");
++                        text = _("ZFS Pool is not running");
+                 } else {
+                         /* Translators: This is shown in the grid for a drive when no media has been detected */
+                         text = _("No Media Detected");
+@@ -1281,7 +1281,7 @@
+                         g_string_append_printf (str,
+                                                 "%s\n%s",
+                                                 /* Translators: shown in the grid for an RAID Component */
+-                                                _("RAID Component"),
++                                                _("ZFS Pool Component"),
+                                                 gdu_device_linux_md_component_get_name (d));
+ 
+                 } else if (!gdu_presentable_is_allocated (element->presentable)) {
+diff -ruN -x '*.orig' a/src/palimpsest/gdu-section-linux-md-drive.c b/src/palimpsest/gdu-section-linux-md-drive.c
+--- a/src/palimpsest/gdu-section-linux-md-drive.c	2026-12-29 20:27:13.126676435 +0000
++++ b/src/palimpsest/gdu-section-linux-md-drive.c	2026-12-29 20:27:13.138762452 +0000
+@@ -270,9 +270,8 @@
+                 gdu_details_element_set_text (section->priv->capacity_element, s);
+                 g_free (s);
+ 
+-                show_format_button = TRUE;
+                 show_check_button = TRUE;
+-                show_benchmark_button = TRUE;
++                /* a pool is not a disk: nothing to format or to measure */
+                 show_edit_components_button = TRUE;
+                 show_md_stop_button = TRUE;
+         } else {
+@@ -311,7 +310,7 @@
+                 GtkWidget *dialog;
+                 dialog = gdu_error_dialog_new_for_drive (GTK_WINDOW (gdu_shell_get_toplevel (shell)),
+                                                          device,
+-                                                         _("Error stopping RAID Array"),
++                                                         _("Error stopping ZFS Pool"),
+                                                          error);
+                 gtk_widget_show_all (dialog);
+                 gtk_window_present (GTK_WINDOW (dialog));
+@@ -356,7 +355,7 @@
+                 GtkWidget *dialog;
+                 dialog = gdu_error_dialog_new (GTK_WINDOW (gdu_shell_get_toplevel (shell)),
+                                                GDU_PRESENTABLE (drive),
+-                                               _("Error starting RAID Array"),
++                                               _("Error starting ZFS Pool"),
+                                                error);
+                 gtk_widget_show_all (dialog);
+                 gtk_window_present (GTK_WINDOW (dialog));
+@@ -386,10 +385,10 @@
+                 GError *error;
+                 error = g_error_new (GDU_ERROR,
+                                      GDU_ERROR_FAILED,
+-                                     _("Not enough components available to start the RAID Array"));
++                                     _("Not enough components available to start the ZFS Pool"));
+                 dialog = gdu_error_dialog_new (toplevel,
+                                                GDU_PRESENTABLE (drive),
+-                                               _("Not enough components available to start the RAID Array"),
++                                               _("Not enough components available to start the ZFS Pool"),
+                                                error);
+                 gtk_widget_show_all (dialog);
+                 gtk_window_present (GTK_WINDOW (dialog));
+@@ -405,7 +404,7 @@
+ 
+                 dialog = gdu_confirmation_dialog_new (toplevel,
+                                                       GDU_PRESENTABLE (drive),
+-                                                      _("Are you sure you want the RAID Array degraded?"),
++                                                      _("Are you sure you want the ZFS Pool degraded?"),
+                                                       _("_Start"));
+                 gtk_widget_show_all (dialog);
+                 response = gtk_dialog_run (GTK_DIALOG (dialog));
+@@ -451,7 +450,7 @@
+                 GtkWidget *dialog;
+                 dialog = gdu_error_dialog_new_for_drive (GTK_WINDOW (gdu_shell_get_toplevel (data->shell)),
+                                                          device,
+-                                                         _("Error deleting partition for component in RAID Array"),
++                                                         _("Error deleting partition for component in ZFS Pool"),
+                                                          error);
+                 gtk_widget_show_all (dialog);
+                 gtk_window_present (GTK_WINDOW (dialog));
+@@ -474,7 +473,7 @@
+                 GtkWidget *dialog;
+                 dialog = gdu_error_dialog_new_for_drive (GTK_WINDOW (gdu_shell_get_toplevel (data->shell)),
+                                                          device,
+-                                                         _("Error removing component from RAID Array"),
++                                                         _("Error removing component from ZFS Pool"),
+                                                          error);
+                 gtk_widget_show_all (dialog);
+                 gtk_window_present (GTK_WINDOW (dialog));
+@@ -522,11 +521,11 @@
+         if (slave_flags & GDU_LINUX_MD_DRIVE_SLAVE_FLAGS_NOT_ATTACHED)
+                 goto out;
+ 
+-        /* TODO: more details in this dialog - e.g. "The RAID array may degrade" etc etc */
++        /* TODO: more details in this dialog - e.g. "The ZFS pool may degrade" etc etc */
+         dialog = gdu_confirmation_dialog_new_for_volume (toplevel,
+                                                          slave_device,
+                                                          _("Are you sure you want to remove the component? It is erased and its partition is deleted. "
+-                                                "The array can be left without protection against a failing disk."),
++                                                "The pool can be left without protection against a failing disk."),
+                                                          _("_Remove"));
+         gtk_widget_show_all (dialog);
+         response = gtk_dialog_run (GTK_DIALOG (dialog));
+@@ -563,7 +562,7 @@
+                 GtkWidget *dialog;
+                 dialog = gdu_error_dialog_new_for_drive (GTK_WINDOW (gdu_shell_get_toplevel (shell)),
+                                                          device,
+-                                                         _("Error adding component to RAID Array"),
++                                                         _("Error adding component to ZFS Pool"),
+                                                          error);
+                 gtk_widget_show_all (dialog);
+                 gtk_window_present (GTK_WINDOW (dialog));
+@@ -647,7 +646,7 @@
+                 GtkWidget *dialog;
+                 dialog = gdu_error_dialog_new_for_drive (GTK_WINDOW (gdu_shell_get_toplevel (data->shell)),
+                                                          device,
+-                                                         _("Error adding component to RAID Array"),
++                                                         _("Error adding component to ZFS Pool"),
+                                                          error);
+                 gtk_widget_show_all (dialog);
+                 gtk_window_present (GTK_WINDOW (dialog));
+@@ -669,7 +668,7 @@
+         GError *error = g_error_new (GDU_ERROR, GDU_ERROR_FAILED,
+                                      _("A new partition was removed in the meantime"));
+ 
+-        gdu_shell_raise_error (data->shell, NULL, error, _("Error creating component for RAID array"));
++        gdu_shell_raise_error (data->shell, NULL, error, _("Error creating component for ZFS pool"));
+         g_error_free (error);
+         data->failed = TRUE;
+ }
+@@ -691,7 +690,7 @@
+                 gdu_shell_raise_error (data->shell,
+                                        NULL,
+                                        error,
+-                                       _("Error creating component for RAID array"));
++                                       _("Error creating component for ZFS pool"));
+                 g_error_free (error);
+                 data->failed = TRUE;
+                 do_create_volumes (data);
+@@ -735,7 +734,7 @@
+                 GtkWidget *dialog;
+                 dialog = gdu_error_dialog_new_for_drive (GTK_WINDOW (gdu_shell_get_toplevel (data->shell)),
+                                                          device,
+-                                                         _("Error expanding RAID Array"),
++                                                         _("Error expanding ZFS Pool"),
+                                                          error);
+                 gtk_widget_show_all (dialog);
+                 gtk_window_present (GTK_WINDOW (dialog));
+@@ -911,7 +910,7 @@
+                 GtkWidget *dialog;
+                 dialog = gdu_error_dialog_new_for_drive (GTK_WINDOW (gdu_shell_get_toplevel (shell)),
+                                                          device,
+-                                                         _("Error checking RAID Array"),
++                                                         _("Error checking ZFS Pool"),
+                                                          error);
+                 gtk_widget_show_all (dialog);
+                 gtk_window_present (GTK_WINDOW (dialog));
+@@ -972,7 +971,7 @@
+ 
+         label = gtk_label_new (NULL);
+         gtk_misc_set_alignment (GTK_MISC (label), 0.0, 0.5);
+-        s = g_strconcat ("<b>", _("RAID Array"), "</b>", NULL);
++        s = g_strconcat ("<b>", _("ZFS Pool"), "</b>", NULL);
+         gtk_label_set_markup (GTK_LABEL (label), s);
+         g_free (s);
+         gtk_box_pack_start (GTK_BOX (section), label, FALSE, FALSE, 0);
+@@ -1031,8 +1030,8 @@
+         elements = g_ptr_array_new_with_free_func (g_object_unref);
+ 
+         button_element = gdu_button_element_new ("gdu-raid-array-start",
+-                                                 _("St_art RAID Array"),
+-                                                 _("Bring up the RAID Array"));
++                                                 _("St_art ZFS Pool"),
++                                                 _("Bring up the ZFS Pool"));
+         g_signal_connect (button_element,
+                           "clicked",
+                           G_CALLBACK (on_md_start_button_clicked),
+@@ -1041,8 +1040,8 @@
+         section->priv->md_start_button = button_element;
+ 
+         button_element = gdu_button_element_new ("gdu-raid-array-stop",
+-                                                 _("St_op RAID Array"),
+-                                                 _("Tear down the RAID Array"));
++                                                 _("St_op ZFS Pool"),
++                                                 _("Tear down the ZFS Pool"));
+         g_signal_connect (button_element,
+                           "clicked",
+                           G_CALLBACK (on_md_stop_button_clicked),
+@@ -1051,8 +1050,8 @@
+         section->priv->md_stop_button = button_element;
+ 
+         button_element = gdu_button_element_new ("nautilus-gdu",
+-                                                 _("Format/Erase RAI_D Array"),
+-                                                 _("Erase or partition the array"));
++                                                 _("Format/Erase _ZFS Pool"),
++                                                 _("Erase or partition the pool"));
+         g_signal_connect (button_element,
+                           "clicked",
+                           G_CALLBACK (gdu_section_drive_on_format_button_clicked),
+@@ -1061,8 +1060,8 @@
+         section->priv->format_button = button_element;
+ 
+         button_element = gdu_button_element_new ("gdu-check-disk",
+-                                                 _("Chec_k Array"),
+-                                                 _("Check and repair the array"));
++                                                 _("Chec_k Pool"),
++                                                 _("Check and repair the pool"));
+         g_signal_connect (button_element,
+                           "clicked",
+                           G_CALLBACK (on_check_button_clicked),
+@@ -1082,7 +1081,7 @@
+ 
+         button_element = gdu_button_element_new ("gtk-execute", /* TODO: better icon */
+                                                  _("_Benchmark"),
+-                                                 _("Measure RAID array performance"));
++                                                 _("Measure ZFS pool performance"));
+         g_signal_connect (button_element,
+                           "clicked",
+                           G_CALLBACK (gdu_section_drive_on_benchmark_button_clicked),
+diff -ruN -x '*.orig' a/src/palimpsest/gdu-section-volumes.c b/src/palimpsest/gdu-section-volumes.c
+--- a/src/palimpsest/gdu-section-volumes.c	2026-12-29 20:27:13.126702317 +0000
++++ b/src/palimpsest/gdu-section-volumes.c	2026-12-29 20:27:13.138783862 +0000
+@@ -2191,8 +2191,8 @@
+ 
+         } else if (d != NULL && gdu_device_is_linux_md_component (d)) {
+ 
+-                gdu_details_element_set_text (section->priv->usage_element, _("RAID Component"));
+-                gdu_details_element_set_action_text (section->priv->usage_element, _("Go to array"));
++                gdu_details_element_set_text (section->priv->usage_element, _("ZFS Pool Component"));
++                gdu_details_element_set_action_text (section->priv->usage_element, _("Go to pool"));
+ 
+         } else if (g_strcmp0 (id_usage, "") == 0 &&
+                    d != NULL && gdu_device_is_partition (d) &&
+diff -ruN -x '*.orig' a/src/palimpsest/gdu-shell.c b/src/palimpsest/gdu-shell.c
+--- a/src/palimpsest/gdu-shell.c	2026-12-29 20:27:13.126751056 +0000
++++ b/src/palimpsest/gdu-shell.c	2026-12-29 20:27:13.138833156 +0000
+@@ -594,7 +594,7 @@
+                 gdu_shell_raise_error (data->shell,
+                                        NULL,
+                                        error,
+-                                       _("Error creating component for RAID array"));
++                                       _("Error creating component for ZFS pool"));
+                 g_error_free (error);
+         } else {
+                 GduDevice *d;
+@@ -622,7 +622,7 @@
+                 gdu_shell_raise_error (data->shell,
+                                        NULL,
+                                        error,
+-                                       _("Error creating RAID array"));
++                                       _("Error creating ZFS pool"));
+                 g_error_free (error);
+ 
+                 //g_debug ("Error creating array");
+@@ -669,7 +669,7 @@
+                                 gdu_shell_raise_error (data->shell,
+                                                        NULL,
+                                                        error,
+-                                                       _("Error creating RAID array"));
++                                                       _("Error creating ZFS pool"));
+                                 g_error_free (error);
+                                 g_ptr_array_free (objpaths, TRUE);
+                                 create_linux_md_data_free (data);
+@@ -1049,7 +1049,6 @@
+ #endif
+         "      <menu action='file-create'>"
+         "        <menuitem action='file-create-linux-md-array'/>"
+-        "        <menuitem action='file-create-linux-lvm2-volume-group'/>"
+         "      </menu>"
+         "      <menuitem action='quit'/>"
+         "    </menu>"
+@@ -1066,8 +1065,7 @@
+         {"file", NULL, N_("_File"), NULL, NULL, NULL },
+         {"file-connect", "gtk-connect", N_("Connect to _Server..."), NULL, N_("Manage storage devices on another machine"), G_CALLBACK (on_file_connect_action)},
+         {"file-create", NULL, N_("_Create"), NULL, NULL, NULL },
+-        {"file-create-linux-md-array", "gdu-raid-array", N_("_RAID Array..."), NULL, N_("Create a RAID array"), G_CALLBACK (new_linux_md_array_callback)},
+-        {"file-create-linux-lvm2-volume-group", "gdu-raid-array", N_("_Volume Group..."), NULL, N_("Create an LVM2 Volume Group"), G_CALLBACK (new_linux_lvm2_volume_group_callback)},
++        {"file-create-linux-md-array", "gdu-raid-array", N_("_ZFS Pool..."), NULL, N_("Create a ZFS pool"), G_CALLBACK (new_linux_md_array_callback)},
+         {"edit", NULL, N_("_Edit"), NULL, NULL, NULL },
+         {"help", NULL, N_("_Help"), NULL, NULL, NULL },
+ 

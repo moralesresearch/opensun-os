@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: CDDL-1.0
  * Copyright 2026 Abdon Morales
  */
+#include <stdio.h>
 #include <sys/types.h>
 #include <sys/dkio.h>
 #include <sys/efi_partition.h>
@@ -17,6 +18,7 @@
 #include <string.h>
 #include <stropts.h>
 #include <unistd.h>
+#include <gio/gio.h>
 #include "probe.h"
 
 /* ---- disks ---- */

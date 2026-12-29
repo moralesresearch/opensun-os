@@ -1,0 +1,46 @@
+# SPDX-License-Identifier: CDDL-1.0
+# Copyright 2026 Abdon Morales
+# OpenSun OS 1.x's Disks (GNOME 2.32's window, with 1.x's part that talks to
+# udisks 2) for our own disk service on illumos, opensun-udisks. The rest is in
+# patches/: ZFS pools where Linux has RAID arrays and volume groups.
+pkgname=gnome-disk-utility2
+_voltos=4c6300610dc8838230d8f48f98f61df38a768392
+pkgver=2.32.1
+pkgrel=1
+pkgdesc="Disks: format, partition and check disks, and make ZFS pools"
+arch=('x86_64')
+url="https://wiki.gnome.org/Apps/Disks"
+license=('LGPL-2.0-or-later' 'CDDL-1.0')
+depends=('gtk2' 'glib2' 'libunique' 'libnotify' 'libgnome-keyring' 'opensun-udisks')
+makedepends=('intltool' 'glib2-devel' 'pkgconf' 'autoconf' 'automake' 'libtool' 'gettext')
+options=('!libtool')
+source=("https://old-releases.ubuntu.com/ubuntu/pool/main/g/gnome-disk-utility/gnome-disk-utility_$pkgver.orig.tar.gz"
+        "voltos-$_voltos.tar.gz::https://codeload.github.com/abdonmorales/voltos/tar.gz/$_voltos")
+sha256sums=('f04c9e5fb960e05924289ef79da44ec39852714a9a0329e05e352dfd1b7dda55'
+            '76fbbaeb6f284123e10ab1487166e153706cc537e520cc5c489dfb421d15af75')
+
+prepare() {
+    local ours=$srcdir/voltOS-$_voltos/packages/gnome-disk-utility2
+    cd gnome-disk-utility-$pkgver
+    gpatch -Np1 -i "$ours/udisks2.patch"
+    cp "$ours"/gdu-udisks2.[ch] src/gdu/
+    cp "$ours/gdu-connect-to-server-stub.c" src/gdu-gtk/gdu-connect-to-server-dialog.c
+}
+
+build() {
+    cd gnome-disk-utility-$pkgver
+    autoreconf -fi
+    CFLAGS+=" -std=gnu17 -fcommon -D__EXTENSIONS__ -Werror=implicit-function-declaration"
+    ./configure --prefix=/usr --sysconfdir=/etc --localstatedir=/var \
+        --libexecdir=/usr/lib/gnome-disk-utility --disable-static \
+        --disable-nautilus
+    gmake
+}
+
+package() {
+    cd gnome-disk-utility-$pkgver
+    gmake DESTDIR="$pkgdir" install
+    # Its notifier would start in every desktop session.
+    rm -rf "$pkgdir/etc/xdg/autostart"
+    install -Dm644 COPYING "$pkgdir/usr/share/licenses/$pkgname/COPYING"
+}
