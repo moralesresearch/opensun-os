@@ -20,6 +20,22 @@ prepare() {
     cd "voltOS-$_commit/packages/opensun-gui-install/gui-install"
     rm compat/orchestrator-linux.c compat/zoneinfo-linux.c compat/libzoneinfo.h
     cp ../../../../orchestrator_api.h compat/orchestrator_api.h
+    # Two GTK 3 names that only the time zone map uses.
+    cat >> compat/gtk-compat.h <<'H'
+
+#if !GTK_CHECK_VERSION(3, 0, 0)
+static inline int
+gtk_widget_get_allocated_width(GtkWidget *w)
+{
+	return (w->allocation.width);
+}
+static inline int
+gtk_widget_get_allocated_height(GtkWidget *w)
+{
+	return (w->allocation.height);
+}
+#endif
+H
     # Root has no password and nobody can sign in as it. "NP", unlike the
     # lock mark "*LK*", still lets root's own scheduled jobs run.
     python3 - <<'PY'
