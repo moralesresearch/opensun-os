@@ -5,7 +5,7 @@ name: Caiman
 on:
   push:
     branches: [claude/project-thread-4x1xdt]
-    paths: [caiman/**, caiman-test/**, .github/workflows/caiman.yml]
+    paths: [caiman/caiman/**, caiman/opensun-gui-install/**, caiman-test/**, .github/workflows/caiman.yml]
 permissions:
   contents: read
 concurrency:

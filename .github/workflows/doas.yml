@@ -1,0 +1,33 @@
+# SPDX-License-Identifier: CDDL-1.0
+# Copyright 2026 Abdon Morales
+# Test bench: doas, commands as root.
+name: doas
+on:
+  push:
+    branches: [claude/project-thread-4x1xdt]
+    paths: [caiman/opensun-doas/**, doas-test/**, .github/workflows/doas.yml]
+permissions:
+  contents: read
+concurrency:
+  group: doas-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      SUNPORT: 9c61ccb5b4316fae1e64d02b11b9e2712fd937143b49780b595b31360a79ad38
+    steps:
+      - run: |
+          git clone -q "https://github.com/$GITHUB_REPOSITORY" .
+          git checkout -q "$GITHUB_SHA"
+          git clone -q https://github.com/moralesresearch/SunPort sunport
+          git -C sunport checkout -q "$SUNPORT"
+          printf "#!/bin/bash\nexec bash ../doas-test/test.sh\n" > sunport/after.sh; chmod +x sunport/after.sh
+          mkdir -p voltos/packages
+      - uses: vmactions/omnios-vm@aeee92416495d9685b2997d954f6b063ae5b832d
+        with:
+          usesh: true
+          mem: 14336
+          run: |
+            SUNPORT_OURS=../caiman bash sunport/run-ci.sh opensun-doas

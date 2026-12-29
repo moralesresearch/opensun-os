@@ -1,0 +1,38 @@
+# SPDX-License-Identifier: CDDL-1.0
+# Copyright 2026 Abdon Morales
+# SENSITIVE: a program that runs commands as root. doas is OpenDoas, as in
+# OpenSun OS 1.x (there the package opendoas), with what illumos needs in
+# patches/. The program must be setuid root: the p5m file sets that. Left out
+# is "persist" (remembering the password), whose code reads Linux's /proc.
+pkgname=opensun-doas
+_commit=b96106b7e34ac591ae78b1684e9be3a265122463
+pkgver=6.8.2
+pkgrel=1
+pkgdesc="OpenSun OS administrator access with doas"
+arch=('x86_64')
+url="https://github.com/Duncaen/OpenDoas"
+license=('ISC' 'CDDL-1.0')
+makedepends=('bison')
+backup=('etc/doas.conf')
+source=("OpenDoas-$_commit.tar.gz::https://codeload.github.com/Duncaen/OpenDoas/tar.gz/$_commit"
+        'doas.conf' 'sudo')
+sha256sums=('a01138f91d22a8ccbf7a301a854dedc1a00aea7ef644f657f1f07134a56d2f3e' 'SKIP' 'SKIP')
+
+build() {
+    cd "OpenDoas-$_commit"
+    CC='gcc -m64' ./configure --prefix=/usr --sysconfdir=/etc --with-pam --without-shadow --without-timestamp
+    cat config.mk config.h
+    grep -q -- -lpam config.mk
+    gmake CC='gcc -m64' YACC='bison -y'
+}
+
+package() {
+    cd "OpenDoas-$_commit"
+    # doas refuses a configuration that others can write.
+    install -Dm400 "$srcdir/doas.conf" "$pkgdir/etc/doas.conf"
+    install -Dm755 doas "$pkgdir/usr/bin/doas"
+    install -Dm755 "$srcdir/sudo" "$pkgdir/usr/bin/sudo"
+    install -Dm644 doas.1 "$pkgdir/usr/share/man/man1/doas.1"
+    install -Dm644 doas.conf.5 "$pkgdir/usr/share/man/man5/doas.conf.5"
+    install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

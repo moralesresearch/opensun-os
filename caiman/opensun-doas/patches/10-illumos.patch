@@ -1,0 +1,98 @@
+diff -ruN a/configure b/configure
+--- a/configure	2022-02-21 21:01:30.000000000 +0000
++++ b/configure	2026-12-29 20:07:50.301771336 +0000
+@@ -124,6 +124,9 @@
+ 	darwin)
+ 		: ${BINGRP:=wheel}
+ 		;;
++	sunos)
++		OS_CFLAGS="$OS_CFLAGS -D__EXTENSIONS__"
++		;;
+ esac
+ 
+ : ${PREFIX:=/usr/local}
+diff -ruN a/doas.c b/doas.c
+--- a/doas.c	2022-02-21 21:01:30.000000000 +0000
++++ b/doas.c	2026-12-29 20:07:50.301968546 +0000
+@@ -39,6 +39,9 @@
+ #include "openbsd.h"
+ #include "doas.h"
+ 
++/* illumos: ngroups_max can be set up to 1024, the header says 16. */
++#define DOAS_GROUPS_MAX 1024
++
+ static void __dead
+ usage(void)
+ {
+@@ -238,8 +241,8 @@
+ int
+ main(int argc, char **argv)
+ {
+-	const char *safepath = "/bin:/sbin:/usr/bin:/usr/sbin:"
+-	    "/usr/local/bin:/usr/local/sbin";
++	const char *safepath = "/usr/bin:/usr/sbin:/sbin:"
++	    "/opt/opensun/bin:/opt/opensun/sbin";
+ 	const char *confpath = NULL;
+ 	char *shargv[] = { NULL, NULL };
+ 	char *sh;
+@@ -251,7 +254,7 @@
+ 	const struct rule *rule;
+ 	uid_t uid;
+ 	uid_t target = 0;
+-	gid_t groups[NGROUPS_MAX + 1];
++	gid_t groups[DOAS_GROUPS_MAX + 1];
+ 	int ngroups;
+ 	int i, ch, rv;
+ 	int sflag = 0;
+@@ -306,7 +309,7 @@
+ 		err(1, "getpwuid_r failed");
+ 	if (mypw == NULL)
+ 		errx(1, "no passwd entry for self");
+-	ngroups = getgroups(NGROUPS_MAX, groups);
++	ngroups = getgroups(DOAS_GROUPS_MAX, groups);
+ 	if (ngroups == -1)
+ 		err(1, "can't get groups");
+ 	groups[ngroups++] = getgid();
+diff -ruN a/libopenbsd/readpassphrase.c b/libopenbsd/readpassphrase.c
+--- a/libopenbsd/readpassphrase.c	2022-02-21 21:01:30.000000000 +0000
++++ b/libopenbsd/readpassphrase.c	2026-12-29 20:07:50.304068777 +0000
+@@ -42,6 +42,10 @@
+ #define _PATH_TTY "/dev/tty"
+ #endif
+ 
++#ifndef _NSIG
++#define _NSIG NSIG
++#endif
++
+ #ifndef TCSASOFT
+ /* If we don't have TCSASOFT define it so that ORing it it below is a no-op. */
+ # define TCSASOFT 0
+diff -ruN a/pam.c b/pam.c
+--- a/pam.c	2022-02-21 21:01:30.000000000 +0000
++++ b/pam.c	2026-12-29 20:07:50.303924951 +0000
+@@ -286,7 +286,7 @@
+ 		    "\rdoas (%.32s@%.32s) password: ", myname, host);
+ 
+ 		/* authenticate */
+-		ret = pam_authenticate(pamh, 0);
++		ret = pam_authenticate(pamh, PAM_DISALLOW_NULL_AUTHTOK);
+ 		if (ret != PAM_SUCCESS) {
+ 			pamcleanup(ret, sess, cred);
+ 			syslog(LOG_AUTHPRIV | LOG_NOTICE, "failed auth for %s", myname);
+@@ -319,10 +319,16 @@
+ 		cred = 1;
+ 
+ 	/* open session */
++	/*
++	 * Not on illumos, as in its su(8): pam_unix_session would record a
++	 * sign-in of the target user and print the last one.
++	 */
++#ifndef __sunos__
+ 	ret = pam_open_session(pamh, 0);
+ 	if (ret != PAM_SUCCESS)
+ 		errx(1, "pam_open_session: %s", pam_strerror(pamh, ret));
+ 	sess = 1;
++#endif
+ 
+ 	if ((child = fork()) == -1) {
+ 		pamcleanup(PAM_ABORT, sess, cred);
