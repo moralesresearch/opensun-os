@@ -16,7 +16,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     env:
-      SUNPORT: a99bd4f04470f65bbf7c77deae714b00c14649619156ee5418f1e05bf104ff0a
+      SUNPORT: 9c61ccb5b4316fae1e64d02b11b9e2712fd937143b49780b595b31360a79ad38
     steps:
       - run: |
           git clone -q "https://github.com/$GITHUB_REPOSITORY" .

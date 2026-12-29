@@ -20,8 +20,9 @@ svccfg import /lib/svc/manifest/system/dbus.xml; svccfg import /lib/svc/manifest
 svccfg import /lib/svc/manifest/application/graphical-login/lightdm.xml
 for m in /opt/local/lib/svc/manifest/{dbus,consolekit}.xml; do ls -l $m; done
 # OmniOS has a dbus service of the same name, for its HAL.
-svcadm refresh dbus; svcadm restart dbus; svcadm enable -s dbus; svcadm enable polkit
-sleep 10; pgrep -fl dbus-daemon; svcs dbus polkit; svcs -xv dbus polkit 2>&1 | head -20
+D=svc:/system/dbus:default; svcprop -p start/exec -p start/user $D; svcadm disable -s $D; svcadm refresh $D; svcadm enable -s $D; svcadm enable polkit
+sleep 10; ps -ef | grep -E 'dbus-daemon|polkitd' | grep -v grep; svcs $D polkit; svcs -xv polkit 2>&1 | head -20
+[ "$(svcs -H -o state polkit)" = online ] || { (timeout 5 $P/lib/polkit-1/polkitd -r 2>&1; echo "polkitd left with $?") | head -20; tail -5 /var/adm/messages; svcadm clear polkit; sleep 5; }
 bus() { gdbus call --system -d org.freedesktop.DBus -o / -m "org.freedesktop.DBus.$@" 2>&1; }
 say "system bus: $(bus ListNames | cut -c1-300)"
 say "can start: $(bus ListActivatableNames | tr ',' '\n' | grep -iE 'polkit|consolekit' | tr '\n' ' ')"
