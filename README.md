@@ -30,5 +30,5 @@ published from [packages](https://github.com/moralesresearch/packages).
 ## License
 
 What this project writes is under the [CDDL 1.0](LICENSE), the license illumos
-uses, unless a file says otherwise. A patch is under the license of the source it changes: most of
-illumos is CDDL too, and most of the desktop is GPL or LGPL.
+uses, unless a file says otherwise. A patch is under the license of the source
+it changes: most of illumos is CDDL too, and most of the desktop is GPL or LGPL.
