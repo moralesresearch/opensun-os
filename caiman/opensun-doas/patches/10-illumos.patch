@@ -1,17 +1,19 @@
 diff -ruN a/configure b/configure
 --- a/configure	2022-02-21 21:01:30.000000000 +0000
-+++ b/configure	2026-12-29 20:14:07.888676903 +0000
-@@ -124,6 +124,9 @@
++++ b/configure	2026-12-29 20:20:24.305731905 +0000
+@@ -124,6 +124,11 @@
  	darwin)
  		: ${BINGRP:=wheel}
  		;;
 +	sunos)
 +		OS_CFLAGS="$OS_CFLAGS -D__EXTENSIONS__"
++		# illumos has only UID_MAX, "max value for a user or group ID"
++		printf '#define GID_MAX 2147483647\n' >>$CONFIG_H
 +		;;
  esac
  
  : ${PREFIX:=/usr/local}
-@@ -162,7 +165,7 @@
+@@ -162,7 +167,7 @@
  # Make sure to disable --as-needed for CC tests.
  
  case "$OS" in
