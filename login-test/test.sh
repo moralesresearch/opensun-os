@@ -19,7 +19,9 @@ ls -l /etc/pam.d; cat /etc/pam.conf 2>/dev/null | grep -v '^#' | grep other
 svccfg import /lib/svc/manifest/system/dbus.xml; svccfg import /lib/svc/manifest/system/polkit.xml
 svccfg import /lib/svc/manifest/application/graphical-login/lightdm.xml
 for m in /opt/local/lib/svc/manifest/{dbus,consolekit}.xml; do ls -l $m; done
-sleep 10; svcs dbus polkit; svcs -xv dbus polkit 2>&1 | head -20
+# OmniOS has a dbus service of the same name, for its HAL.
+svcadm refresh dbus; svcadm restart dbus; svcadm enable -s dbus; svcadm enable polkit
+sleep 10; pgrep -fl dbus-daemon; svcs dbus polkit; svcs -xv dbus polkit 2>&1 | head -20
 bus() { gdbus call --system -d org.freedesktop.DBus -o / -m "org.freedesktop.DBus.$@" 2>&1; }
 say "system bus: $(bus ListNames | cut -c1-300)"
 say "can start: $(bus ListActivatableNames | tr ',' '\n' | grep -iE 'polkit|consolekit' | tr '\n' ' ')"
