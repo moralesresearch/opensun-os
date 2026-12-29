@@ -1,0 +1,93 @@
+# SPDX-License-Identifier: CDDL-1.0
+# Copyright 2026 Abdon Morales
+# Caiman, OpenSolaris's installer, as OpenIndiana maintains it. This is the
+# part that finds and partitions disks, copies the system and prepares it
+# (libtd, libti, libtransfer, libict, liborchestrator), and the text
+# installer. The windows are in opensun-gui-install.
+#
+# It writes to disks: review changes with care.
+#
+# Caiman's own makefiles need illumos's build tools (dmake and nightly), so
+# the few files are compiled here directly.
+pkgname=caiman
+_commit=c19616d32a3e1f7424c2024173507e53656f9c1a
+_gate=a83824cda214cd2b5d417af6f650cf878da23105
+pkgver=0.5.11
+pkgrel=1
+pkgdesc="OpenSolaris's installer: engine and text installer"
+arch=('x86_64')
+url="https://github.com/OpenIndiana/slim_source"
+license=('CDDL-1.0')
+depends=('python')
+_raw="https://raw.githubusercontent.com/illumos/illumos-gate/$_gate/usr/src"
+source=("slim_source-$_commit.tar.gz::https://codeload.github.com/OpenIndiana/slim_source/tar.gz/$_commit"
+        # Not installed on every illumos system; used only where missing.
+        "$_raw/lib/libbe/common/libbe.h" "$_raw/lib/libima/common/ima.h"
+        "$_raw/lib/libinstzones/hdrs/instzones_api.h" "$_raw/head/libzonecfg.h")
+sha256sums=('707ed5b4a912c69654456875d47e0d9782323471ce91c610706f802169cbe1a4'
+            '4040c70a6aa405d46154fad314a1875c242a1757fa84e5907bac598afd24bdc1'
+            'c0d426cde117259cc6e080fa2a019ce74eef1f7ba413302c13bb4cd557da700f'
+            '33d1f5770530e2647c7842611a1ee4a637a6e598d4e7dd5aa2a54a7d028f79f6'
+            'b2a9d01378432b8898aed1d642f941461d51a684af98cad574aef706c011f31a')
+_lib=/usr/lib/caiman
+
+prepare() {
+    mkdir -p gate && cp libbe.h ima.h instzones_api.h libzonecfg.h gate/
+    cd "slim_source-$_commit/usr/src"
+    # Our folder in place of /sbin, /usr/snadm and Python's own.
+    grep -rlE '/sbin/(install-finish|mkmenu)|/opt/install-test/bin|admin/transfermod\.h|/usr/share/(text-install|install)/' \
+        lib cmd/text-install cmd/slim-install/finish |
+        xargs sed -i -e "s#/sbin/install-finish#$_lib/install-finish#g" \
+            -e "s#/sbin/mkmenu#$_lib/mkmenu#g" \
+            -e "s#/opt/install-test/bin#$_lib#g" \
+            -e "s#/usr/include/admin/transfermod\.h#$_lib/transfermod.h#g" \
+            -e "s#/usr/share/\(text-install\|install\)/#$_lib/\1/#g"
+}
+
+_so() {   # _so NAME LIBRARIES... : one shared library from build/NAME/*.o
+    local n=$1; shift
+    gcc -m64 -shared -Wl,-h,$n.so.1 -Wl,-z,defs -o build/$n.so.1 build/$n/*.o \
+        -Lbuild -R$_lib $LDFLAGS "$@" -lc
+    ln -sf $n.so.1 build/$n.so
+}
+
+_cc() {   # _cc NAME FILES... : compile into build/NAME
+    local n=$1 f; shift; mkdir -p build/$n
+    for f; do
+        gcc $CPPFLAGS $CFLAGS -std=gnu99 -fPIC -pthread -Di386 -D_REENTRANT -w \
+            -Werror=implicit-function-declaration -Werror=int-conversion \
+            -I$(dirname $f) -Ilib/liblogsvc -Ilib/libtd -Ilib/libti -Ilib/libict -Ilib/libtransfer \
+            $_py -idirafter ../../../gate -c $f -o build/$n/$(basename $f .c).o || _bad=1
+    done
+}
+
+build() {
+    cd "slim_source-$_commit/usr/src"
+    local _py _bad= L=lib m
+    _py=$(python3.13-config --includes)
+    _cc liblogsvc $L/liblogsvc/ls_main.c
+    _cc libtd $L/libtd/{td_mg,td_be,td_version,td_mountall,td_util,td_dd,td_iscsi,test_td}.c
+    _cc libti $L/libti/{ti_mg,ti_bem,ti_dm,ti_zfm,ti_dcm}.c
+    _cc libtransfer $L/libtransfer_pymod/libtransfer.c
+    _cc libict $L/libict/ict.c
+    _cc liborchestrator $L/liborchestrator/*.c
+    for m in libti liblogsvc libzoneinfo; do _cc py-$m $L/${m}_pymod/$m.c; done
+    _cc py-tgt $L/libtarget_pymod/*.c
+    _cc tools $L/libtd/tdmgtst.c $L/libti/test_ti.c $L/libict/ict_test.c cmd/slim-install/list{cd,usb}/*.c
+    [ -z "$_bad" ]
+    local P="$(python3.13-config --ldflags --embed)"
+    _so liblogsvc -lnvpair
+    _so libtd -ldiskmgt -lfstyp -lnvpair -llogsvc -linstzones -lima
+    _so libti -ladm -lnvpair -llogsvc -lbe -lefi
+    _so libtransfer -lnvpair -llogsvc $P
+    _so libict -lnvpair -llogsvc -ltransfer -lti -lzfs
+    _so liborchestrator -ltd -lnvpair -lict -llogsvc -ltransfer -lti -lzoneinfo
+}
+
+package() {
+    cd "slim_source-$_commit/usr/src"
+    local d="$pkgdir$_lib"
+    install -d "$d"
+    cp -P build/*.so* "$d/"
+    install -m644 lib/libtransfer/transfermod.h "$d/"
+}
