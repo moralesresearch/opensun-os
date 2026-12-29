@@ -11,7 +11,7 @@ arch=('x86_64')
 url="https://github.com/abdonmorales/voltOS"
 license=('CDDL-1.0' 'MIT')
 depends=('caiman' 'gtk2' 'glib2')
-makedepends=('meson' 'ninja' 'pkgconf' 'gtk2')
+makedepends=('meson' 'pkgconf' 'gtk2')
 source=("voltos-$_commit.tar.gz::https://codeload.github.com/abdonmorales/voltos/tar.gz/$_commit"
         'orchestrator_api.h')
 sha256sums=('80eb88d49b7ca4b1f10f0cbec4b17826dc301bf5cd3e47a4edb277eb4747f42e' 'SKIP')

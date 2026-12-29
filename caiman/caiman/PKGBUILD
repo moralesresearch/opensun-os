@@ -50,6 +50,7 @@ prepare() {
             -e "s#/opt/install-test/bin#$_lib#g" \
             -e "s#/$_u/include/admin/transfermod\.h#$_lib/transfermod.h#g" \
             -e "s#/$_u/share/\(text-install\|install\)/#$_lib/\1/#g"
+    # illumos's own Python folder holds libbe_py, its boot environment module.
     # Python 3.13: no crypt or six; and our folder for the modules, both in
     # the programs and where the engine starts Python itself.
     sed -i 's/^import crypt$/from osol_install import libc_crypt as crypt/' lib/install_utils/install_utils.py
@@ -64,7 +65,8 @@ prepare() {
         sed -i "1c\\
 #!/usr/bin/python3\\
 import sys\\
-sys.path.insert(0, '$_lib')" $f
+sys.path.insert(0, '$_lib')\\
+sys.path.append('/$_u/lib/python3.13/vendor-packages')" $f
     done
     # errno is a macro in threaded programs, so not a name for a parameter.
     sed -i 's/om_set_error(int16_t errno)/om_set_error(int16_t value)/' lib/liborchestrator/orchestrator_api.h

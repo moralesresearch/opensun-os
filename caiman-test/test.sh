@@ -23,6 +23,7 @@ for d in tgt.discover_target_data():
 import osol_install.text_install.disk_selection
 print('caiman: modules load')
 PY
+ls -l /usr/lib/python3*/vendor-packages/libbe_py* /usr/bin/{mkisofs,etdump,7z,7za,mktemp} /usr/gnu/bin/diff /usr/sbin/lofiadm /usr/xpg4/bin/grep; pkg list -a cdrtools p7zip gnu-diffutils '*xorg*' '*loader*' entire 2>&1 | head -30
 /opt/opensun/bin/text-install --help 2>&1 | head -20
 pkgin -y install xwd >/dev/null 2>&1
 export DISPLAY=:99 XDG_DATA_DIRS=/opt/opensun/share:/opt/local/share
