@@ -1,0 +1,3 @@
+# SPDX-License-Identifier: CDDL-1.0
+# Copyright 2026 Abdon Morales
+user username=liveuser group=staff gcos-field="OpenSun OS Live" home-dir=/liveuser login-shell=/usr/bin/bash password=NP

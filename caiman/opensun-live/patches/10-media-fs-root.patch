@@ -1,0 +1,50 @@
+--- a/usr/src/cmd/slim-install/svc/media-fs-root	2026-12-29 19:57:34.270414645 +0000
++++ b/usr/src/cmd/slim-install/svc/media-fs-root	2026-12-29 19:57:34.334228226 +0000
+@@ -293,43 +293,19 @@
+ 	TERM=sun-color
+ 	export TERM
+ 
++	# Nothing is asked before the desktop appears: the installer and the
++	# desktop have their own language and keyboard settings.
+ 	#
+-	# if requested via GRUB menu selection:
+-	#     enable ssh
+-	#     set keyboard layout to default of English
+-	#     set desktop language to default of English
+-	# else
+-	#     Ask user to configure Keyboard Layout and Desktop Language
+-	#
++	/usr/bin/kbd -s US-English
+ 	if [ "$livessh" = "enable" ]; then
+-		/usr/sbin/set_lang default
+-		/usr/bin/kbd -s US-English
+ 		/usr/sbin/svcadm enable network/ssh
+-	else
+-		/usr/bin/kbd -s US-English
+-
+-		#
+-		# Ask user to configure Language
+-		#
+-		if [ "x$assistive_tech" != "x" ] ; then
+-			printf "\\a"
+-		fi
+-		/usr/sbin/set_lang </dev/console >/dev/console 2>&1
+ 	fi
+ 
+-	# /usr/bin/setup.sh
+ 	livemode=`$PRTCONF -v|$SED -n '/livemode/{;n;p;}'|$CUT -f 2 -d\'`
+ 	if [ "$livemode" = "text" ]; then
+-		/usr/sbin/svcadm disable -t application/graphical-login/gdm
+ 		/usr/sbin/svcadm disable -t application/graphical-login/lightdm
+ 	else
+-		[ "$livemode" = "vesa" ] && cp /.cdrom/jack/xorg.conf.vesa /etc/X11/xorg.conf
+-		if [ -f /usr/sbin/lightdm ]; then
+-			[ -f /usr/sbin/gdm ] && /usr/sbin/svcadm disable application/graphical-login/gdm
+-			/usr/sbin/svcadm enable application/graphical-login/lightdm
+-		else 
+-			/usr/sbin/svcadm enable application/graphical-login/gdm
+-		fi
++		/usr/sbin/svcadm enable application/graphical-login/lightdm
+ 	fi
+ 
+ elif [ $TEXTINSTALL = 1 ]

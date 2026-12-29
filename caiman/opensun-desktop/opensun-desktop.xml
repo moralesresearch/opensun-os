@@ -1,0 +1,12 @@
+<?xml version="1.0"?>
+<!DOCTYPE service_bundle SYSTEM "@DTD@">
+<!-- SPDX-License-Identifier: CDDL-1.0
+     Copyright 2026 Abdon Morales -->
+<service_bundle type='profile' name='opensun-desktop'>
+  <service name='system/dbus' version='1' type='service'>
+    <instance name='default' enabled='true'/>
+  </service>
+  <service name='application/graphical-login/lightdm' version='1' type='service'>
+    <instance name='default' enabled='true'/>
+  </service>
+</service_bundle>

@@ -1,0 +1,66 @@
+#!/bin/bash
+# SPDX-License-Identifier: CDDL-1.0
+# Copyright 2026 Abdon Morales
+# Makes the live image with Caiman's distro_const. Runs in SunPort's after.sh
+# place: our packages are in cache/, Caiman's patched source is where it was built.
+here=$(cd "$(dirname "$0")" && pwd); top=$(dirname "$here"); cd "$top"
+say() { echo; echo "live: ##### $(date +%T) $*"; }
+die() { echo "live: FAILED: $*"; exit 1; }
+W=/var/tmp/live; mkdir -p $W out
+S=$(echo /var/tmp/sunport/build/caiman/src/slim_source-*/usr/src); [ -d "$S" ] || die "Caiman's source"
+P=/opt/opensun/lib/caiman
+
+say "repository"
+cp live/actions/*.p5m packages/ips/actions/
+pkgin -y install gtar-base $(python3.13 - <<'X'
+import glob, json
+print(*sorted({d['name'] for f in glob.glob('sunport/cache/*-*.json') for d in json.load(open(f))['runtime']['pkgsrc']}))
+X
+) dejavu-ttf gnome-icon-theme fontconfig > $W/pkgin.log 2>&1 || { tail $W/pkgin.log; die pkgin; }
+PY=/usr/bin/python3.13
+"$PY" live/publish.py packages --repo $W/repo --work $W/work --unreviewed --extra dejavu-ttf gnome-icon-theme fontconfig -- sunport/cache > out/publish.log 2>&1 || { tail -40 out/publish.log; die publish; }
+grep -v '^  pkgsrc/' out/publish.log | tail -20
+rm -rf $W/work; du -sh $W/repo; df -h / | tail -1
+
+say "distro_const"
+pkg install -q media/cdrtools || die cdrtools
+D=/usr/share/distro_const; mkdir -p $D/text_install $D/loader
+C=$S/cmd/distro_const
+cp $C/*.xml $C/*.rng $C/finalizer_*.py $C/utils/* $D/; cp $C/text_install/* $D/text_install/; cp $C/loader/*.local $D/loader/
+cp $S/lib/install_utils/*.rng /usr/share/lib/xml/rng/ 2>/dev/null
+cp live/opensun_image_mod $D/
+mkdir -p $P/osol_install/distro_const; cp $C/{__init__,dc_checkpoint,dc_defs,dc_ti,dc_utils,ValidatorModule,DefaultsModule}.py $P/osol_install/distro_const/
+for t in ManifestRead ManifestServ; do cp $S/cmd/install-tools/$t.py /usr/bin/$t; done
+cp $C/distro_const.py /usr/bin/distro_const; cp $S/cmd/install-tools/usb{gen,copy} /usr/bin/
+# Python: our modules' folder, and nothing that 3.13 no longer has.
+for f in $(grep -lE '^#! ?/.*python' $D/* $P/osol_install/distro_const/* /usr/bin/distro_const /usr/bin/Manifest{Read,Serv}); do
+    grep -q "$P" $f && sed -i '1s|.*|#!/opt/local/bin/python3.13|' $f ||
+        sed -i "1c\\
+#!/opt/local/bin/python3.13\\
+import sys\\
+sys.path.insert(0, '$P')" $f
+done
+sed -i -e '/^import six$/d' -e 's/six\.itervalues(\([^)]*\))/\1.values()/' $D/*.py $P/osol_install/distro_const/*.py $P/osol_install/*.py
+sed -i 's/^import crypt$/from osol_install import libc_crypt as crypt/' $D/*.py $P/osol_install/distro_const/*.py
+chmod 755 $D/*.py $D/opensun_image_mod /usr/bin/{distro_const,ManifestRead,ManifestServ,usbgen,usbcopy}; for f in $C/utils/*; do chmod 755 $D/$(basename $f); done
+"$PY" - $C/slim_cd/slimcd_live.xml > $D/opensun_live.xml <<'X'
+import re, sys
+s = open(sys.argv[1]).read()
+for n in ('application/graphical-login/gdm', 'application/opengl/ogl-select'):
+    s = re.sub(rf"  <service name='{n}'.*?</service>\n", '', s, flags=re.S)
+s = s.replace('</service_bundle>', """  <!-- Its lists are on the image already. -->
+  <service name='application/opensun/desktop-cache' version='1' type='service'>
+    <instance name='default' enabled='false'/>
+  </service>
+</service_bundle>""")
+print(s)
+X
+"$PY" live/make_manifest.py $C/text_install/text_mode_x86_minimal.xml file://$W/repo $(pkgrepo -s $W/repo list -H | awk '{print $2}' | sort -u | grep -v '^pkgsrc/') > out/opensun.xml || die manifest
+grep '<pkg name' out/opensun.xml | wc -l
+export PATH=/usr/bin:/usr/sbin:/sbin
+say "build"
+distro_const build out/opensun.xml > out/dc.log 2>&1; rc=$?; echo "distro_const: $rc"
+tail -60 out/dc.log
+cp /rpool/dc/logs/* out/ 2>/dev/null; ls -l /rpool/dc /rpool/dc/media /rpool/dc/build_data 2>&1 | head -40; df -h / | tail -1
+[ $rc = 0 ] || { for l in out/detail*; do echo "== $l"; tail -80 $l; done; exit 0; }
+cp /rpool/dc/media/*.iso out/opensun.iso && say "IMAGE MADE: $(ls -l out/opensun.iso)"

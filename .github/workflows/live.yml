@@ -1,0 +1,51 @@
+# SPDX-License-Identifier: CDDL-1.0
+# Copyright 2026 Abdon Morales
+# Test bench: the live image, made with Caiman's distro_const, and what happens
+# when a machine starts from it.
+name: Live image
+on:
+  push:
+    branches: [claude/project-thread-4x1xdt]
+    paths: [live/**, caiman/opensun-live/**, .github/workflows/live.yml]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: live-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  SUNPORT: 9c61ccb5b4316fae1e64d02b11b9e2712fd937143b49780b595b31360a79ad38
+  RECIPES: 0b7cb51365fb602fca74446d3500af5add75becd
+  PACKAGES: c655c7250b467a1b0960e53dc6c02d43613172513ed29680e80b867ea1b1b61b   # moralesresearch/packages
+  BUILD: 52580532002          # its finished build
+jobs:
+  image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - run: |
+          git clone -q "https://github.com/$GITHUB_REPOSITORY" .
+          git checkout -q "$GITHUB_SHA"
+          for r in SunPort:sunport:$SUNPORT packages:packages:$PACKAGES; do IFS=: read n d c <<< "$r"
+            rm -rf $d; git clone -q https://github.com/moralesresearch/$n $d && git -C $d checkout -q $c; done
+          git clone -q https://github.com/abdonmorales/voltos && git -C voltos checkout -q "$RECIPES"
+          rm -rf ours; cp -r packages/recipes ours; cp -r caiman/* ours/
+          printf "#!/bin/bash\nbash ../live/build.sh\n" > sunport/after.sh; chmod +x sunport/after.sh
+          df -h / /mnt
+      - uses: actions/download-artifact@v4
+        with:
+          name: packages
+          path: sunport/cache
+          repository: moralesresearch/packages
+          run-id: ${{ env.BUILD }}
+          github-token: ${{ github.token }}
+      - uses: vmactions/omnios-vm@aeee92416495d9685b2997d954f6b063ae5b832d
+        with:
+          usesh: true
+          mem: 12288
+          run: |
+            SUNPORT_CACHE=1 SUNPORT_OURS=../ours bash sunport/run-ci.sh $(cat packages/build-list.txt) caiman opensun-gui-install opensun-live
+      - if: always()
+        run: ls -la out; tail -c 60000 out/dc.log
+      - uses: actions/upload-artifact@v4
+        with: { name: image, path: out/, compression-level: 0 }

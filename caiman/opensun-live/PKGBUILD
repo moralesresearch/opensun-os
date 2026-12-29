@@ -1,0 +1,67 @@
+# SPDX-License-Identifier: CDDL-1.0
+# Copyright 2026 Abdon Morales
+# The live session, on installation media only: Caiman's services that start a
+# system from a disc or a USB stick, and the account it signs in with. The
+# installer removes this package from the installed system.
+#
+# The account "liveuser" and its home come from IPS actions (opensun-live.p5m).
+# Its password is "NP": it cannot be used to sign in, only LightDM's automatic
+# sign-in starts its session.
+pkgname=opensun-live
+_commit=c19616d32a3e1f7424c2024173507e53656f9c1a
+pkgver=2026.12
+pkgrel=1
+pkgdesc="OpenSun OS live session"
+arch=('x86_64')
+url="https://github.com/moralesresearch/packages"
+license=('CDDL-1.0')
+depends=('opensun-gui-install' 'opensun-desktop' 'opensun-gnome2' 'gconf' 'lightdm')
+source=("slim_source-$_commit.tar.gz::https://codeload.github.com/OpenIndiana/slim_source/tar.gz/$_commit"
+        '60-live.conf')
+sha256sums=('707ed5b4a912c69654456875d47e0d9782323471ce91c610706f802169cbe1a4' 'SKIP')
+_u=usr   # SunPort points the usual spelling of system paths at /opt/opensun
+
+prepare() {
+    cd "slim_source-$_commit/$_u/src/cmd/slim-install/svc"
+    sed -i 's|/jack|/liveuser|g; s|Session=mate|Session=gnome2|' live-sysidtool-system live-sysidtool.xml
+    ! grep -q jack live-sysidtool-system
+    # Packages own their files as root; the account's home is its own.
+    sed -i 's|^[[:space:]]*find \. -print . cpio -pmud /liveuser$|&\n\t/usr/bin/chown -R liveuser:staff /liveuser|' live-sysidtool-system
+    grep -q 'chown -R liveuser' live-sysidtool-system
+}
+
+build() {
+    cd "slim_source-$_commit/$_u/src/cmd/slim-install"
+    local t
+    # They run before /opt is there, so only with the system's libraries.
+    for t in listcd listusb; do
+        gcc -m64 -O2 -w -std=gnu99 -Wl,-z,defs -o $t.bin $t/$t.c -ldevinfo -ladm -lc
+    done
+}
+
+package() {
+    cd "slim_source-$_commit/$_u/src/cmd/slim-install"
+    install -Dm555 listcd.bin "$pkgdir/sbin/listcd"
+    install -Dm555 listusb.bin "$pkgdir/sbin/listusb"
+    local m="$pkgdir/lib/svc"
+    install -Dm555 -t "$m/method" svc/media-fs-root svc/live-fs-root-minimal svc/live-sysidtool-system
+    install -Dm444 -t "$m/share" svc/live_fs_include.sh
+    install -Dm444 -t "$m/manifest/system/filesystem" svc/live-{root-fs,usr-fs,root-fs-minimal}.xml
+    install -Dm444 -t "$m/manifest/system" svc/live-sysidtool.xml
+    install -Dm444 -t "$pkgdir/etc/svc/profile" svc/network_nwam.xml
+    install -d "$pkgdir/.cdrom" "$pkgdir/mnt/misc"
+    # Administrator without a password, for this session only.
+    install -d "$pkgdir/etc/user_attr.d"
+    echo 'liveuser::::type=normal;profiles=Primary Administrator' > "$pkgdir/etc/user_attr.d/opensun-live"
+    install -Dm644 "$srcdir/60-live.conf" "$pkgdir/etc/lightdm/lightdm.conf.d/60-live.conf"
+    # The home folder: the installer on the desktop, and a screen that never
+    # locks or goes to sleep.
+    local h="$pkgdir/liveuser" t
+    install -Dm755 /usr/share/applications/voltos-installer.desktop "$h/Desktop/voltos-installer.desktop"
+    set_() { HOME=$h gconftool-2 --direct --config-source "xml:readwrite:$h/.gconf" --type "$1" --set "$2" "$3"; }
+    set_ bool /apps/gnome-screensaver/lock_enabled false
+    set_ bool /apps/gnome-screensaver/idle_activation_enabled false
+    for t in sleep_display_ac sleep_display_battery sleep_computer_ac sleep_computer_battery; do
+        set_ int /apps/gnome-power-manager/timeout/$t 0
+    done
+}

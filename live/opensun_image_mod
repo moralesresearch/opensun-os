@@ -1,0 +1,36 @@
+#!/bin/bash
+# SPDX-License-Identifier: CDDL-1.0
+# Copyright 2026 Abdon Morales
+# distro_const step: what our packages need before the image becomes read-only.
+# Arguments as every step gets them: socket, image, temporary folder, ...
+IMG=$2; [ -d "$IMG/usr" ] || exit 1
+in_image() { /usr/sbin/chroot "$IMG" "$@"; }
+mkdir -p "$IMG/save/etc"
+cp -p "$IMG/etc/system" "$IMG/save/etc/"            # the installer puts it back
+printf 'set zfs:zfs_arc_max=0x4002000\n' >> "$IMG/etc/system"
+in_image /usr/bin/sh /lib/svc/method/svc-cacert start
+
+# The system's own message bus stands in for ours: show it our services.
+cat > "$IMG/etc/dbus-1/system-local.conf" <<'X'
+<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-Bus Bus Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd">
+<busconfig>
+  <servicedir>/opt/opensun/share/dbus-1/system-services</servicedir>
+  <servicedir>/opt/local/share/dbus-1/system-services</servicedir>
+  <includedir>/opt/opensun/share/dbus-1/system.d</includedir>
+  <includedir>/opt/local/share/dbus-1/system.d</includedir>
+  <includedir>/opt/local/etc/dbus-1/system.d</includedir>
+</busconfig>
+X
+printf '[Seat:*]\nxserver-command=/usr/bin/Xorg\n' > "$IMG/etc/lightdm/lightdm.conf.d/70-base-xorg.conf"
+
+echo "Icon, font and settings lists"
+mount -F lofs /dev "$IMG/dev" && mounted=1
+in_image /opt/opensun/lib/svc/desktop-cache; echo "desktop-cache: $?"
+[ -z "$mounted" ] || umount "$IMG/dev"
+grep -c . "$IMG/etc/passwd"; grep -E 'liveuser|lightdm|polkitd|messagebus' "$IMG/etc/passwd"
+
+# For the boot test: messages and sign-in on the serial line as well.
+mkdir -p "$IMG/boot/conf.d"
+printf 'console="ttya,text"\nosconsole="ttya"\nautoboot_delay="3"\nboot_verbose="YES"\n' > "$IMG/boot/conf.d/serial"
+exit 0
