@@ -7,6 +7,9 @@ IMG=$2; [ -d "$IMG/usr" ] || exit 1
 in_image() { /usr/sbin/chroot "$IMG" "$@"; }
 mkdir -p "$IMG/save/etc"
 cp -p "$IMG/etc/system" "$IMG/save/etc/"            # the installer puts it back
+cp -p "$IMG/etc/doas.conf" "$IMG/save/etc/"
+chmod 600 "$IMG/etc/doas.conf"; printf '# The live session: this account has no password.\npermit nopass setenv { EDITOR VISUAL } liveuser\n' >> "$IMG/etc/doas.conf"
+chmod 400 "$IMG/etc/doas.conf"
 printf 'set zfs:zfs_arc_max=0x4002000\n' >> "$IMG/etc/system"
 in_image /usr/bin/sh /lib/svc/method/svc-cacert start
 

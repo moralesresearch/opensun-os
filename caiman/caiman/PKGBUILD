@@ -155,5 +155,9 @@ package() {
     install -Dm755 cmd/text-install/osol_install/text_install/text_install.py "$pkgdir/usr/bin/text-install"
     install -Dm644 -t "$d/text-install/help/C" cmd/text-install/helpfiles/*.txt
     install -Dm644 -t "$d/install" lib/libict_pymod/sc_template.xml
+    # What makes installation media (distro_const), set up by whoever makes one.
+    install -d "$d/image-tools/cmd" "$d/image-tools/lib/install_utils"
+    cp -r cmd/distro_const cmd/install-tools "$d/image-tools/cmd/"
+    install -m644 -t "$d/image-tools/lib/install_utils" lib/install_utils/*.rng
     install -Dm644 OPENSOLARIS.LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
 }

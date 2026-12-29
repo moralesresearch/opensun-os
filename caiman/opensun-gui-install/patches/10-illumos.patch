@@ -56,6 +56,17 @@ diff -ruN a/packages/opensun-gui-install/gui-install/help/INSTALL_FAILURE_PANEL.
 +The installation did not complete. Select the installation log to see what went wrong; the complete log is also in /tmp/install_log on the live system.
  
  Disks other than the one you selected were not changed.
+diff -ruN a/packages/opensun-gui-install/gui-install/help/INSTALL_PROGRESS_PANEL.txt b/packages/opensun-gui-install/gui-install/help/INSTALL_PROGRESS_PANEL.txt
+--- a/packages/opensun-gui-install/gui-install/help/INSTALL_PROGRESS_PANEL.txt	2026-12-29 19:55:52.179928675 +0000
++++ b/packages/opensun-gui-install/gui-install/help/INSTALL_PROGRESS_PANEL.txt	2026-12-29 20:09:35.286117021 +0000
+@@ -6,6 +6,6 @@
+   1. partitions the disk and creates the ZFS pool and boot environment,
+   2. copies the system,
+   3. configures it (time zone, locale, your account, the computer name),
+-  4. installs the boot menu, ZFSBootMenu, on the EFI system partition.
++  4. installs the boot loader.
+ 
+ Copying the system takes the longest. Wait for the installation to finish; do not turn off the computer.
 diff -ruN a/packages/opensun-gui-install/gui-install/help/INSTALL_USERS_PANEL.txt b/packages/opensun-gui-install/gui-install/help/INSTALL_USERS_PANEL.txt
 --- a/packages/opensun-gui-install/gui-install/help/INSTALL_USERS_PANEL.txt	2026-12-29 19:55:52.179959107 +0000
 +++ b/packages/opensun-gui-install/gui-install/help/INSTALL_USERS_PANEL.txt	2026-12-29 19:55:52.307747021 +0000

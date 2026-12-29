@@ -2,13 +2,12 @@
 # SPDX-License-Identifier: CDDL-1.0
 # Copyright 2026 Abdon Morales
 # Makes the live image with Caiman's distro_const. Runs in SunPort's after.sh
-# place: our packages are in cache/, Caiman's patched source is where it was built.
+# place: our packages are in cache/ and installed here.
 here=$(cd "$(dirname "$0")" && pwd); top=$(dirname "$here"); cd "$top"
 say() { echo; echo "live: ##### $(date +%T) $*"; }
 die() { echo "live: FAILED: $*"; exit 1; }
 W=/var/tmp/live; mkdir -p $W out
-S=$(echo /var/tmp/sunport/build/caiman/src/slim_source-*/usr/src); [ -d "$S" ] || die "Caiman's source"
-P=/opt/opensun/lib/caiman
+P=/opt/opensun/lib/caiman; S=$P/image-tools; [ -d "$S/cmd/distro_const" ] || die "Caiman's image tools"
 
 say "repository"
 cp live/actions/*.p5m packages/ips/actions/

@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: CDDL-1.0
+# Copyright 2026 Abdon Morales
+set-attributes path=opt/opensun/bin/doas owner=root group=root mode=4555
+set-attributes path=etc/doas.conf owner=root group=root mode=0400

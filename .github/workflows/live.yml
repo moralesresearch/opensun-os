@@ -31,6 +31,7 @@ jobs:
           git clone -q https://github.com/abdonmorales/voltos && git -C voltos checkout -q "$RECIPES"
           rm -rf ours; cp -r packages/recipes ours; cp -r caiman/* ours/
           printf "#!/bin/bash\nbash ../live/build.sh\n" > sunport/after.sh; chmod +x sunport/after.sh
+          sed -i "s/^SENSITIVE = {.*/&\n    'opensun-doas': 'runs commands as root',/" sunport/sunport.py; grep -A1 "^SENSITIVE" sunport/sunport.py
           df -h / /mnt
       - uses: actions/download-artifact@v4
         with:
@@ -44,8 +45,25 @@ jobs:
           usesh: true
           mem: 12288
           run: |
-            SUNPORT_CACHE=1 SUNPORT_OURS=../ours bash sunport/run-ci.sh $(cat packages/build-list.txt) caiman opensun-gui-install opensun-live
+            SUNPORT_CACHE=1 SUNPORT_OURS=../ours bash sunport/run-ci.sh $(cat packages/build-list.txt) caiman opensun-gui-install opensun-doas opensun-live
       - if: always()
         run: ls -la out; tail -c 60000 out/dc.log
       - uses: actions/upload-artifact@v4
         with: { name: image, path: out/, compression-level: 0 }
+  boot:
+    needs: image
+    if: "!cancelled()"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy: { fail-fast: false, matrix: { firmware: [bios, uefi] } }
+    steps:
+      - run: |
+          git clone -q "https://github.com/$GITHUB_REPOSITORY" .
+          git checkout -q "$GITHUB_SHA"
+      - uses: actions/download-artifact@v4
+        with: { name: image, path: image }
+      - run: |
+          [ -s image/opensun.iso ] || { echo "no image"; exit 0; }
+          sudo chmod 666 /dev/kvm; sudo apt-get install -y -q qemu-system-x86 ovmf imagemagick > /dev/null
+          python3 live/boot.py image/opensun.iso r ${{ matrix.firmware }}
+          rm -f r/disk.raw r/vars.fd; tar czf r.tgz r; echo "RESULTS-BEGIN"; base64 -w 200 r.tgz; echo "RESULTS-END"
