@@ -10,17 +10,17 @@ say() { echo "login: $*"; }
 # What the packages' install step does on a real system.
 for u in messagebus polkitd lightdm; do
     getent group $u >/dev/null || groupadd $u; getent passwd $u >/dev/null || useradd -g $u -d / -s /bin/false $u; done
-mkdir -p /var/lib/lightdm /var/lib/lightdm-data /var/log/lightdm /var/cache/lightdm; chown lightdm:lightdm /var/lib/lightdm /var/lib/lightdm-data
+usermod -d /var/lib/lightdm lightdm; mkdir -p /var/lib/lightdm /var/lib/lightdm-data /var/log/lightdm /var/cache/lightdm; chown lightdm:lightdm /var/lib/lightdm /var/lib/lightdm-data
 chown root:messagebus $P/lib/dbus-daemon/dbus-daemon-launch-helper; chmod 4750 $P/lib/dbus-daemon/dbus-daemon-launch-helper
 chown root:polkitd /etc/polkit-1/rules.d; chmod 750 /etc/polkit-1/rules.d
 sed "s|/usr/|$P/|g; s|$P/bin:|$P/bin:/usr/bin:|" $T/lightdm-greeter-session > $P/bin/lightdm-greeter-session; chmod 755 $P/bin/lightdm-greeter-session
 mkdir -p /etc/pam.d /etc/lightdm/lightdm.conf.d; sed "s|/usr/|$P/|" $T/lightdm.pam > /etc/pam.d/lightdm; cp $T/50-opensun.conf /etc/lightdm/lightdm.conf.d/
 ls -l /etc/pam.d; cat /etc/pam.conf 2>/dev/null | grep -v '^#' | grep other
-svccfg import /lib/svc/manifest/system/dbus.xml; svccfg import /lib/svc/manifest/system/polkit.xml
+svccfg import /lib/svc/manifest/system/dbus.xml
 svccfg import /lib/svc/manifest/application/graphical-login/lightdm.xml
 for m in /opt/local/lib/svc/manifest/{dbus,consolekit}.xml; do ls -l $m; done
 # OmniOS has a dbus service of the same name, for its HAL.
-D=svc:/system/dbus:default; svcprop -p start/exec -p start/user $D; svcadm disable -s $D; svcadm refresh $D; svcadm enable -s $D; svcadm enable polkit
+D=svc:/system/dbus:default; svcprop -p start/exec -p start/user $D; svcadm disable -s $D; svcadm refresh $D; svcadm enable -s $D; svccfg import /lib/svc/manifest/system/polkit.xml
 sleep 10; ps -ef | grep -E 'dbus-daemon|polkitd' | grep -v grep; svcs $D polkit; svcs -xv polkit 2>&1 | head -20
 [ "$(svcs -H -o state polkit)" = online ] || { (timeout 5 $P/lib/polkit-1/polkitd -r 2>&1; echo "polkitd left with $?") | head -20; tail -5 /var/adm/messages; svcadm clear polkit; sleep 5; }
 bus() { gdbus call --system -d org.freedesktop.DBus -o / -m "org.freedesktop.DBus.$@" 2>&1; }
@@ -28,6 +28,7 @@ say "system bus: $(bus ListNames | cut -c1-300)"
 say "can start: $(bus ListActivatableNames | tr ',' '\n' | grep -iE 'polkit|consolekit' | tr '\n' ' ')"
 $P/bin/pkaction 2>&1 | head -5
 $P/bin/pkcheck --action-id org.freedesktop.policykit.exec --process $$; say "root may act: $?"
+gdbus call --system -d org.freedesktop.ConsoleKit -o /org/freedesktop/ConsoleKit/Manager -m org.freedesktop.ConsoleKit.Manager.GetSeats 2>&1; ps -ef | grep console-kit | grep -v grep
 
 # People: one with a password, one without.
 useradd -m -d $V/alice -s /bin/bash alice; useradd -m -d $V/bob -s /bin/bash bob
@@ -46,7 +47,7 @@ cat > $V/session <<'X'
   ps -u $LOGNAME -o args | grep -i keyring | grep -v grep; ls -l $HOME/.local/share/keyrings 2>&1; ck-list-sessions 2>&1 | head -12; } > /var/tmp/login/in.$LOGNAME 2>&1
 xterm & sleep 25
 X
-mkdir -p $V/fb; chmod 755 $V/xserver $V/session
+mkdir -p $V/fb $P/share/xsessions; chmod 755 $V/xserver $V/session
 printf '[Desktop Entry]\nName=Test\nExec=%s/session\nType=Application\n' $V > $P/share/xsessions/test.desktop || { mkdir -p $P/share/xsessions; printf '[Desktop Entry]\nName=Test\nExec=%s/session\nType=Application\n' $V > $P/share/xsessions/test.desktop; }
 printf '[LightDM]\nlogind-check-graphical=false\n[Seat:*]\nxserver-command=%s/xserver\nuser-session=test\ngreeter-hide-users=true\nallow-guest=false\n' $V > /etc/lightdm/lightdm.conf.d/99-test.conf
 export XAUTHORITY=/var/run/lightdm/root/:0 DISPLAY=:0
