@@ -33,7 +33,7 @@ jobs:
         with:
           repository: abdonmorales/voltos
           path: voltos
-      - run: python3 porter/test_rules.py && bash porter/test_build.sh
+      - run: python3 porter/test_rules.py && sudo bash porter/test_build.sh
       - uses: actions/cache/restore@v4
         if: ${{ !inputs.clean }}
         with:

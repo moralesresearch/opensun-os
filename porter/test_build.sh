@@ -1,6 +1,6 @@
 #!/bin/bash
 # Checks what gets rebuilt, with three toy packages (c needs b, b needs a, d
-# stands alone). Runs on Linux too: test_build.sh
+# stands alone). Runs on Linux too, as root: test_build.sh
 set -e
 here=$(cd "$(dirname "$0")" && pwd); t=$(mktemp -d); trap 'rm -rf "$t"' EXIT
 mkdir -p "$t"/{bin,recipes,ours}
