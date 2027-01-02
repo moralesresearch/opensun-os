@@ -41,3 +41,4 @@ $T done; zfs get -H -r all $P | grep opensun:; ok "no marks are left" [ "$(zfs g
 zfs list -r $P; zpool get bootfs $P; swap -d /dev/zvol/dsk/$P/swap
 zfs set mountpoint=/mnt/h $P/export/home; zfs mount $P/export/home; ok "the files are there" [ "$(cat /mnt/h/abdon/Documents/h*.txt)" = hello ]; ls -lnR /mnt/h | head -30
 ls -la /tmp | grep opensun; zpool export -f $P; $T list; echo "= bad: $bad"
+# (run again)
