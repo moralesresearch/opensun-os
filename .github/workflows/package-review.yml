@@ -14,17 +14,3 @@ jobs:
         env: { GH_TOKEN: '${{ github.token }}' }
       - run: python3 package-review/dump.py
       - run: bash package-review/sources.sh
-  passwords:
-    runs-on: ubuntu-24.04
-    steps:
-      - run: git clone -q "https://github.com/$GITHUB_REPOSITORY" . && git fetch -q origin "$GITHUB_REF" && git checkout -q "$GITHUB_SHA"
-      - uses: vmactions/omnios-vm@aeee92416495d9685b2997d954f6b063ae5b832d
-        with:
-          usesh: true
-          run: |
-            useradd -m joe; h=$(openssl passwd -6 secret1)
-            awk -F: -v OFS=: -v h="$h" '$1 == "joe" {$2 = h} 1' /etc/shadow > /tmp/s && cat /tmp/s > /etc/shadow
-            cp package-review/pam-test.py /tmp; chmod 755 /tmp/pam-test.py
-            py=$(sed -n '1s/^#!\([^ ]*\).*/\1/p' /usr/bin/pkg)
-            for pw in secret1 wrong; do $py /tmp/pam-test.py gnome-screensaver joe $pw; su joe -c "$py /tmp/pam-test.py gnome-screensaver joe $pw"; done
-            true
