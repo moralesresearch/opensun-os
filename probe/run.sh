@@ -3,14 +3,16 @@
 # Copyright 2026 Abdon Morales
 # One-off questions for the OmniOS machine.
 pkgin -y install nodejs > /dev/null 2>&1
-t() { echo "--- $*"; "$@" 2>&1 | tail -8; echo "= ${PIPESTATUS[0]}"; }
-t node --version
-t node -e 'console.log(1)'
-t node --jitless -e 'console.log(1)'
-t node --max-old-space-size=2048 -e 'console.log(1)'
-t node --v8-pool-size=0 -e 'console.log(1)'
-t node --no-node-snapshot -e 'console.log(1)'
-t env UV_THREADPOOL_SIZE=1 node -e 'console.log(1)'
-truss -f -o /tmp/t node -e 'console.log(1)' > /dev/null 2>&1; tail -60 /tmp/t
-cd /tmp; coreadm -p /tmp/core.%p; node -e 1; mdb -e '::stack' /tmp/core.* | head -40; pstack /tmp/core.* | head -60
-ulimit -a; swap -lh; swap -sh; psrinfo | wc -l
+cat > /tmp/node <<'N'
+#!/bin/sh
+LD_PRELOAD_64=libumem.so.1 UMEM_OPTIONS=backend=mmap exec /opt/local/bin/node "$@"
+N
+chmod +x /tmp/node
+for n in 1 2 3 4 5 6 7 8 9 10; do /tmp/node -e 'console.log(1)' 2>&1 | tail -1; done
+cat > /tmp/a.js <<'N'
+const o = {}; for (let i = 0; i < 3e6; i++) o['k' + i % 5e5] = new Array(20).fill(i);
+const m = new WebAssembly.Module(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0]));
+const r = require('child_process').execFileSync(process.execPath, ['-e', 'console.log(2)']).toString();
+console.log('big, wasm and a child:', Object.keys(o).length, r);
+N
+/tmp/node /tmp/a.js 2>&1 | tail -5

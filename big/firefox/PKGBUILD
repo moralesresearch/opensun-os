@@ -78,6 +78,14 @@ ac_add_options --with-clang-path=/opt/local/bin/clang
 ac_add_options --with-libclang-path=/opt/local/lib
 ac_add_options --without-wasm-sandboxed-libraries
 END
+    # On illumos V8 puts its machine code right behind the heap, which can then
+    # not grow, and node stops. libumem takes its memory from elsewhere.
+    mkdir -p ../node
+    cat > ../node/node <<'END'
+#!/bin/sh
+LD_PRELOAD_64=libumem.so.1 UMEM_OPTIONS=backend=mmap exec /opt/local/bin/node "$@"
+END
+    chmod 755 ../node/node; export NODEJS="$PWD/../node/node"
     # The largest files can run out of memory when four compile at once.
     ./mach build || ./mach build -j2
 }
