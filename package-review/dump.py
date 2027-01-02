@@ -21,3 +21,10 @@ for p in idx:
                     txt=b.decode(errors='replace')
                     txt='\n'.join(l for l in txt.splitlines() if 'xml:lang' not in l and not re.match(r'(Name|Comment|GenericName)\[',l))
                     print('      | '+txt.replace('\n','\n      | '))
+    # Who may do what, for the files too long to print.
+    with tarfile.open(d+f[0]) as t:
+        for m in t:
+            if m.name.endswith('.policy'):
+                x=t.extractfile(m).read().decode()
+                for a in re.finditer(r'<action id="([^"]+)">(.*?)</action>',x,re.S):
+                    print('    ACTION',a[1],dict(re.findall(r'<(allow_\w+)>([^<]+)<',a[2])),re.findall(r'exec.path">([^<]+)',a[2]))
