@@ -1,0 +1,33 @@
+# SPDX-License-Identifier: CDDL-1.0
+# Copyright 2026 Abdon Morales
+# Test bench: starts the Firefox that the run BUILD made.
+name: Firefox test
+on:
+  push:
+    branches: [claude/project-thread-4x1xdt]
+    paths: [firefox-test/**, .github/workflows/firefox-test.yml]
+permissions:
+  contents: read
+  actions: read
+env:
+  BUILD: 53276464467
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - run: |
+          git clone -q "https://github.com/$GITHUB_REPOSITORY" .
+          git checkout -q "$GITHUB_SHA"
+          git clone -q https://github.com/moralesresearch/SunPort sunport; git -C sunport checkout -q 9c61ccb5b4316fae1e64d02b11b9e2712fd937143b49780b595b31360a79ad38
+      - uses: actions/download-artifact@v4
+        with: { name: firefox, path: built, run-id: "${{ env.BUILD }}", github-token: "${{ github.token }}" }
+      - run: ls -la built
+      - uses: vmactions/omnios-vm@aeee92416495d9685b2997d954f6b063ae5b832d
+        with:
+          usesh: true
+          mem: 8192
+          run: |
+            cp -r sunport /var/tmp/; cd sunport; bash setup-vm.sh > /dev/null 2>&1; cd ..; bash firefox-test/test.sh
+      - if: always()
+        run: tar czf r.tgz out; echo "RESULTS-BEGIN"; base64 -w 200 r.tgz; echo "RESULTS-END"
