@@ -4,8 +4,9 @@
 # Starts the built Firefox on a virtual screen, as an ordinary user: a page that
 # uses JavaScript, WebAssembly, a worker, a canvas, sound and storage, then one
 # from the web, with TLS. Runs on illumos, with Firefox unpacked in /opt/opensun.
-# start.sh OUT XWD2PNG.PY; leaves with 1 when something fails.
-O=$1 PNG=$2 P=/opt/opensun V=$(mktemp -d /var/tmp/firefox.XXXXXX) bad=0
+# Last, whether it heeds opensun-branding's settings that turn telemetry off.
+# start.sh OUT XWD2PNG.PY VOLTOS; leaves with 1 when something fails.
+O=$1 PNG=$2 VOLTOS=$3 P=/opt/opensun V=$(mktemp -d /var/tmp/firefox.XXXXXX) bad=0
 WEB=https://moralesresearch.github.io/packages/
 ok() { echo "firefox: ok: $*"; }
 no() { echo "firefox: NOT OK: $*"; bad=1; }
@@ -52,6 +53,10 @@ for i in {1..60}; do title | grep -q OpenSun && break; sleep 2; done; sleep 5
 python3.13 "$PNG" $V/fb/Xvfb_screen0 "$O/web.png"
 title | grep OpenSun && ok "a page from the web" || { title; no "a page from the web"; }
 quit "a page from the web"
+
+install -d /etc/firefox/policies; cp "$VOLTOS/packages/opensun-branding/firefox-policies.json" /etc/firefox/policies/policies.json; chmod 644 /etc/firefox/policies/policies.json
+cp "$VOLTOS/tools/check-firefox-policy.py" $V/policy.py; chmod 644 $V/policy.py
+as_eva "python3.13 $V/policy.py" > "$O/policy.log" 2>&1 && ok "telemetry is off" || { tail -25 "$O/policy.log"; no "telemetry settings"; }
 
 for c in $V/fb/core.*; do [ -f "$c" ] || continue; no "it crashed: $c"; pstack "$c" | cut -c1-200 | head -30; done
 kill $S $X; exit $bad

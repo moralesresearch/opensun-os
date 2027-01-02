@@ -19,6 +19,7 @@ jobs:
       - run: |
           git clone -q "https://github.com/$GITHUB_REPOSITORY" .
           git checkout -q "$GITHUB_SHA"
+          git clone -q https://github.com/abdonmorales/voltos; git -C voltos checkout -q 0b7cb51365fb602fca74446d3500af5add75becd
           git clone -q https://github.com/moralesresearch/SunPort sunport; git -C sunport checkout -q 9c61ccb5b4316fae1e64d02b11b9e2712fd937143b49780b595b31360a79ad38
       - uses: actions/download-artifact@v4
         with: { name: firefox, path: built, run-id: "${{ env.BUILD }}", github-token: "${{ github.token }}" }

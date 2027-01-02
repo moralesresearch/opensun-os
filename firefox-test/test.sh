@@ -19,4 +19,4 @@ if [ -f firefox-test/low.c ]; then
     gcc -m64 -shared -fPIC -O2 -Wall -Ifirefox-test -o $V/low.so firefox-test/low.c && chmod 755 $V/low.so; LOW="LD_PRELOAD_64=$V/low.so "
 fi
 [ -z "$LOW" ] || { mv $B $B-bin; printf '#!/bin/sh\n%sexec %s-bin "$@"\n' "$LOW" "$B" > $B; chmod 755 $B; chmod 755 $V; }
-bash firefox-test/start.sh out sunport/xwd2png.py; say "start.sh: $?"
+bash firefox-test/start.sh out sunport/xwd2png.py voltos; say "start.sh: $?"
