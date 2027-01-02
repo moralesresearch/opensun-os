@@ -4,11 +4,14 @@
 """Starts the live image in QEMU, installs with the graphical installer's test
 mode, and starts the installed disk. Everything goes over the serial line.
 
-  boot.py ISO OUTPUT_FOLDER [bios|uefi]
+  boot.py ISO OUTPUT_FOLDER [bios|uefi [whole|beside|keep]]
+
+beside: next to another system; keep: into the pool of OpenSun OS 1.
 """
 import json, os, re, socket, subprocess, sys, time
 
 iso, out, firmware = sys.argv[1], sys.argv[2], (sys.argv[3:] or ['bios'])[0]
+way = (sys.argv[4:] or ['whole'])[0]
 os.makedirs(out, exist_ok=True)
 PASSWORD = 'opensun-test'
 
@@ -98,6 +101,8 @@ class Machine:
 
 disk = f'{out}/disk.raw'
 subprocess.run(['truncate', '-s', '40G', disk])
+if way != 'whole':
+    subprocess.run(['sudo', 'bash', f'{os.path.dirname(os.path.abspath(__file__))}/disks.sh', way, 'fill', disk], check=True)
 hd = ('-drive', f'file={disk},format=raw,if=none,id=d', '-device', 'ahci,id=a', '-device', 'ide-hd,drive=d,bus=a.0')
 m = Machine('live', '-cdrom', iso, '-boot', 'd', *hd)
 ok = m.sign_in(900)
@@ -115,7 +120,7 @@ if ok:
     d = re.search(r'c\d+(t\w+)?d\d+', d)
     if d:
         m.run("X=$(ls /var/run/lightdm/root/:0 /var/lib/lightdm/.Xauthority 2>/dev/null | head -1); export DISPLAY=:0 XAUTHORITY=$X XDG_DATA_DIRS=/opt/opensun/share:/opt/local/share; echo $X")
-        m.run(f'VOLTOS_INSTALLER_TEST={d.group(0)} nohup /opt/opensun/bin/gui-install > /tmp/gui.log 2>&1 &')
+        m.run(f'VOLTOS_INSTALLER_TEST={d.group(0)} VOLTOS_INSTALLER_TEST_WAY={way} nohup /opt/opensun/bin/gui-install > /tmp/gui.log 2>&1 &')
         for i in range(120):
             time.sleep(15)
             if i % 4 == 1:
@@ -126,6 +131,10 @@ if ok:
         m.shot('installed')
         m.run('cat /tmp/gui.log | tail -30'); m.run('tail -150 /tmp/install_log', 120)
         m.run('zpool list; zfs list; beadm list'); m.run('sync; sync')
+        if way == 'keep':
+            m.run("zfs set mountpoint=/mnt/h rpool/export/home; zfs mount rpool/export/home; cd /mnt/h/abdon && ls -lan . && "
+                  "for f in Documents/thesis .profile; do cksum $f; grep \" $f$\" sums; done; cd /; zfs unmount rpool/export/home; "
+                  "zfs set mountpoint=/export/home rpool/export/home")
         m.run('zpool export rpool; true')
 m.end()
 if ok:
@@ -134,3 +143,5 @@ if ok:
     print('INSTALLED: ' + ('signed in on the serial line' if ok else 'no sign-in as root, which is as it should be; see the pictures'), flush=True)
     time.sleep(90); m.shot('screen')
     m.end()
+if way != 'whole':
+    subprocess.run(['sudo', 'bash', f'{os.path.dirname(os.path.abspath(__file__))}/disks.sh', way, 'check', disk])

@@ -55,7 +55,7 @@ jobs:
     if: "!cancelled()"
     runs-on: ubuntu-24.04
     timeout-minutes: 90
-    strategy: { fail-fast: false, matrix: { firmware: [bios, uefi] } }
+    strategy: { fail-fast: false, matrix: { how: [bios whole, uefi whole, uefi beside, uefi keep] } }
     steps:
       - run: |
           git clone -q "https://github.com/$GITHUB_REPOSITORY" .
@@ -64,6 +64,6 @@ jobs:
         with: { name: image, path: image }
       - run: |
           [ -s image/opensun.iso ] || { echo "no image"; exit 0; }
-          sudo chmod 666 /dev/kvm; sudo apt-get install -y -q qemu-system-x86 ovmf imagemagick > /dev/null
-          python3 live/boot.py image/opensun.iso r ${{ matrix.firmware }}
+          sudo chmod 666 /dev/kvm; sudo apt-get install -y -q qemu-system-x86 ovmf imagemagick gdisk zfsutils-linux grub-efi-amd64-bin dosfstools > /dev/null
+          python3 live/boot.py image/opensun.iso r ${{ matrix.how }}
           rm -f r/disk.raw r/vars.fd; tar czf r.tgz r; echo "RESULTS-BEGIN"; base64 -w 200 r.tgz; echo "RESULTS-END"
