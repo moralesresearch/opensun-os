@@ -18,7 +18,7 @@ jobs:
           git checkout -q "$GITHUB_SHA"
           git clone -q https://github.com/moralesresearch/SunPort sunport; git -C sunport checkout -q 9c61ccb5b4316fae1e64d02b11b9e2712fd937143b49780b595b31360a79ad38
       - run: |
-          sudo apt-get update -q >/dev/null; sudo apt-get install -y -q zfsutils-linux gdisk >/dev/null; sudo modprobe zfs; zfs version
+          sudo apt-get update -q >/dev/null; sudo apt-get install -y -q zfsutils-linux gdisk >/dev/null; sudo modprobe zfs; sudo zfs version
           truncate -s 3G probe/disk.raw
           sgdisk -n1:1M:+200M -t1:EF00 -n2:0:+2G -t2:BF00 probe/disk.raw
           L=$(sudo losetup -Pf --show probe/disk.raw); sudo mkfs.vfat -F32 ${L}p1 >/dev/null
