@@ -5,7 +5,9 @@
 for a small text image: make_manifest.py TEXT_MODE.xml REPOSITORY PACKAGE... > opensun.xml"""
 import re, sys
 src, repo, ours = sys.argv[1], sys.argv[2], sys.argv[3:]
-BASE = ['entire', 'minimal_install', 'x11/server/xorg', 'x11/server/xorg/driver/xorg-input-keyboard',
+# Not OpenIndiana's "entire": it holds every package name that OpenIndiana has
+# to OpenIndiana's version, shell/bash-completion for one, which is ours here.
+BASE = ['minimal_install', 'x11/server/xorg', 'x11/server/xorg/driver/xorg-input-keyboard',
         'x11/server/xorg/driver/xorg-input-mouse', 'x11/server/xorg/driver/xorg-video-vesa',
         'x11/server/xorg/driver/xorg-video-illumosfb']
 D = '/usr/share/distro_const/'

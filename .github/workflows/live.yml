@@ -17,7 +17,7 @@ env:
   SUNPORT: 9c61ccb5b4316fae1e64d02b11b9e2712fd937143b49780b595b31360a79ad38
   RECIPES: 0b7cb51365fb602fca74446d3500af5add75becd
   PACKAGES: c655c7250b467a1b0960e53dc6c02d43613172513ed29680e80b867ea1b1b61b   # moralesresearch/packages
-  BUILD: 52580532002          # its finished build
+  BUILD: 53309596318          # our own run that built all of the packages
 jobs:
   image:
     runs-on: ubuntu-24.04
@@ -36,7 +36,6 @@ jobs:
         with:
           name: packages
           path: sunport/cache
-          repository: moralesresearch/packages
           run-id: ${{ env.BUILD }}
           github-token: ${{ github.token }}
       - uses: vmactions/omnios-vm@aeee92416495d9685b2997d954f6b063ae5b832d
