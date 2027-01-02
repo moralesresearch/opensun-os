@@ -26,7 +26,7 @@ pkg install -q media/cdrtools || die cdrtools
 D=/usr/share/distro_const; mkdir -p $D/text_install $D/loader
 C=$S/cmd/distro_const
 cp $C/*.xml $C/*.rng $C/finalizer_*.py $C/utils/* $D/; cp $C/text_install/* $D/text_install/; cp $C/loader/*.local $D/loader/
-cp $S/lib/install_utils/*.rng /usr/share/lib/xml/rng/ 2>/dev/null
+mkdir -p /usr/share/lib/xml/rng; cp $S/lib/install_utils/*.rng /usr/share/lib/xml/rng/ || die "schema"
 cp live/opensun_image_mod $D/
 mkdir -p $P/osol_install/distro_const; cp $C/{__init__,dc_checkpoint,dc_defs,dc_ti,dc_utils,ValidatorModule,DefaultsModule}.py $P/osol_install/distro_const/
 for t in ManifestRead ManifestServ; do cp $S/cmd/install-tools/$t.py /usr/bin/$t; done

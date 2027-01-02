@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: CDDL-1.0
+# Copyright 2026 Abdon Morales
+# Test bench: one-off questions for an OmniOS machine.
+name: Probe
+on:
+  push:
+    branches: [claude/project-thread-4x1xdt]
+    paths: [probe/**, .github/workflows/probe.yml]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - run: |
+          git clone -q "https://github.com/$GITHUB_REPOSITORY" .
+          git checkout -q "$GITHUB_SHA"
+          git clone -q https://github.com/moralesresearch/SunPort sunport; git -C sunport checkout -q 9c61ccb5b4316fae1e64d02b11b9e2712fd937143b49780b595b31360a79ad38
+      - uses: vmactions/omnios-vm@aeee92416495d9685b2997d954f6b063ae5b832d
+        with:
+          usesh: true
+          mem: 8192
+          run: |
+            cp -r sunport /var/tmp/; cd sunport; bash setup-vm.sh; cd ..; PATH=/opt/local/bin:/opt/local/sbin:/usr/bin:/usr/sbin:/sbin bash probe/run.sh

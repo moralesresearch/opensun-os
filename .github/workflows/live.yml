@@ -46,8 +46,9 @@ jobs:
           run: |
             SUNPORT_CACHE=1 SUNPORT_OURS=../ours bash sunport/run-ci.sh $(cat packages/build-list.txt) caiman opensun-gui-install opensun-doas opensun-live
       - if: always()
-        run: ls -la out; tail -c 60000 out/dc.log
-      - uses: actions/upload-artifact@v4
+        run: ls -la out; tail -c 60000 out/dc.log; [ -s out/opensun.iso ]
+      - if: always()
+        uses: actions/upload-artifact@v4
         with: { name: image, path: out/, compression-level: 0 }
   boot:
     needs: image
