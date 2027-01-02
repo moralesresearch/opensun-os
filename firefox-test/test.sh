@@ -10,8 +10,9 @@ pkgin -y install $(python3.13 -c "import glob, json; print(*sorted({d['name'] fo
     modular-xorg-server modular-xorg-xvfb xdotool dejavu-ttf fontconfig dbus > out/pkgin.log 2>&1 || tail out/pkgin.log
 for f in built/firefox-*.tgz; do gzcat $f | (cd / && gtar xf - 2>/dev/null || tar xf -); done
 B=$(ls $P/lib/firefox*/firefox | head -1); say "$B $(du -sh $(dirname $B) | cut -f1)"
-ldd -r $B $(dirname $B)/*.so 2>&1 | grep -E 'not found|not referenced' | head -20
+ldd -r $B $(dirname $B)/*.so 2>&1 | grep -E 'not found|not referenced' | awk '{print $NF, $(NF-1)}' | sort | uniq -c | sort -rn | head -30
 useradd -m -d $V/eva -s /bin/bash eva; u() { su - eva -c "export PATH=$P/bin:/opt/local/bin:/usr/bin DISPLAY=:7 HOME=$V/eva; $1"; }
+coreadm -g /var/tmp/fx/core.%f.%p -e global -d process; coreadm | tail -3
 u "firefox --version"; say "version: $?"
 Xvfb :7 -screen 0 1280x900x24 -fbdir $V/fb > out/xvfb.log 2>&1 & X=$!
 sleep 4
@@ -39,4 +40,5 @@ grep tell out/server.log | head -3; grep -q 'tell?loop.*storage' out/server.log 
 w=$(DISPLAY=:7 xdotool search --onlyvisible --class firefox | tail -1); DISPLAY=:7 xdotool key --window $w ctrl+l; sleep 1; DISPLAY=:7 xdotool type 'https://example.com'; DISPLAY=:7 xdotool key Return; sleep 20
 python3.13 sunport/xwd2png.py $V/fb/Xvfb_screen0 out/firefox-https.png
 pkill -u eva -TERM -f firefox; sleep 8; pgrep -u eva -fl firefox && say "NOT OK: it does not stop"; tail -40 out/firefox.log
-ls /var/core $V/eva/core* 2>/dev/null; kill $S $X
+for c in $V/core.*; do [ -f $c ] && { echo "--- $c"; pargs $c | head -8; pstack $c | c++filt | cut -c1-220 > out/$(basename $c).log; head -60 out/$(basename $c).log
+    mdb -e '::status; $r' $c 2>&1 | head -40; }; done; kill $S $X
