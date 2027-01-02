@@ -1,18 +1,17 @@
 #!/bin/bash
 # SPDX-License-Identifier: CDDL-1.0
 # Copyright 2026 Abdon Morales
-# One-off questions for the OmniOS machine.
-pkgin -y install nodejs > /dev/null 2>&1
-cat > /tmp/node <<'N'
-#!/bin/sh
-LD_PRELOAD_64=libumem.so.1 UMEM_OPTIONS=backend=mmap exec /opt/local/bin/node "$@"
-N
-chmod +x /tmp/node
-for n in 1 2 3 4 5 6 7 8 9 10; do /tmp/node -e 'console.log(1)' 2>&1 | tail -1; done
-cat > /tmp/a.js <<'N'
-const o = {}; for (let i = 0; i < 3e6; i++) o['k' + i % 5e5] = new Array(20).fill(i);
-const m = new WebAssembly.Module(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0]));
-const r = require('child_process').execFileSync(process.execPath, ['-e', 'console.log(2)']).toString();
-console.log('big, wasm and a child:', Object.keys(o).length, r);
-N
-/tmp/node /tmp/a.js 2>&1 | tail -5
+# Can illumos use a pool that OpenSun OS 1.0's installer made?
+echo "--- start"
+d=$(lofiadm -l -a $PWD/probe/disk.raw); devfsadm; echo "$d"; lofiadm
+n=$(echo "$d" | sed 's|.*/||; s/p0$//'); prtvtoc /dev/rdsk/${n}s0 | tail -8; fstyp /dev/rdsk/${n}s0 /dev/rdsk/${n}s1
+zpool import -d /dev/dsk; echo "= import list: $?"
+P=$(zpool import -d /dev/dsk | awk '$1 == "pool:" {print $2; exit}')
+mkdir -p /mnt/t; zpool import -d /dev/dsk -f -N -R /mnt/t $P old; echo "= import: $?"
+zpool status old; zpool get all old | grep -E 'feature@|version|bootfs' ; zfs list -r old; zfs get -r all old/home | grep -vE 'default|  -  ' | head -40
+zfs mount old/home; echo "= mount home: $?"; ls -laR /mnt/t/home | head -40
+cat "/mnt/t/home/abdon/Documents/hé.txt"; echo more > /mnt/t/home/abdon/new.txt; echo "= write: $?"
+zfs create -o mountpoint=/mnt2 -o acltype=discard old/ROOT/opensun 2>&1; zfs create -o canmount=noauto -o mountpoint=/ old/ROOT/opensun2; echo "= new system's file system: $?"
+mount -F zfs old/ROOT/voltos /a 2>&1 || { mkdir -p /a; mount -F zfs old/ROOT/voltos /a; }; echo "= mount the old system: $?"; ls -la /a | head; cat /a/etc/passwd; umount /a
+zpool set bootfs=old/ROOT/opensun2 old; echo "= bootfs: $?"
+zpool scrub old; sleep 5; zpool status old | head -20; zpool export old; echo "= export: $?"
