@@ -1396,8 +1396,40 @@ diff -ruN -x '*.orig' a/src/gdu-gtk/gdu-volume-grid.c b/src/gdu-gtk/gdu-volume-g
                  } else if (!gdu_presentable_is_allocated (element->presentable)) {
 diff -ruN -x '*.orig' a/src/palimpsest/gdu-section-linux-md-drive.c b/src/palimpsest/gdu-section-linux-md-drive.c
 --- a/src/palimpsest/gdu-section-linux-md-drive.c	2026-12-29 20:27:13.126676435 +0000
-+++ b/src/palimpsest/gdu-section-linux-md-drive.c	2026-12-29 20:27:13.138762452 +0000
-@@ -270,9 +270,8 @@
++++ b/src/palimpsest/gdu-section-linux-md-drive.c	2027-01-02 09:05:21.707827028 +0000
+@@ -35,7 +35,6 @@
+ struct _GduSectionLinuxMdDrivePrivate
+ {
+         GduDetailsElement *level_element;
+-        GduDetailsElement *metadata_version_element;
+         GduDetailsElement *name_element;
+         GduDetailsElement *partitioning_element;
+         GduDetailsElement *state_element;
+@@ -202,7 +201,6 @@
+         GList *slaves;
+         GduDevice *slave;
+         const gchar *level;
+-        const gchar *metadata_version;
+         const gchar *name;
+         const gchar *home_host;
+         guint num_raid_devices;
+@@ -223,7 +221,6 @@
+         slave = GDU_DEVICE (slaves->data);
+ 
+         level = gdu_device_linux_md_component_get_level (slave);
+-        metadata_version = gdu_device_linux_md_component_get_version (slave);
+         name = gdu_device_linux_md_component_get_name (slave);
+         home_host = gdu_device_linux_md_component_get_home_host (slave);
+         num_raid_devices = (guint) gdu_device_linux_md_component_get_num_raid_devices (slave);
+@@ -231,7 +228,6 @@
+         s = gdu_linux_md_get_raid_level_for_display (level, TRUE);
+         gdu_details_element_set_text (section->priv->level_element, s);
+         g_free (s);
+-        gdu_details_element_set_text (section->priv->metadata_version_element, metadata_version);
+ 
+         if (name != NULL && strlen (name) > 0)
+                 gdu_details_element_set_text (section->priv->name_element, name);
+@@ -270,9 +266,8 @@
                  gdu_details_element_set_text (section->priv->capacity_element, s);
                  g_free (s);
  
@@ -1408,7 +1440,7 @@ diff -ruN -x '*.orig' a/src/palimpsest/gdu-section-linux-md-drive.c b/src/palimp
                  show_edit_components_button = TRUE;
                  show_md_stop_button = TRUE;
          } else {
-@@ -311,7 +310,7 @@
+@@ -311,7 +306,7 @@
                  GtkWidget *dialog;
                  dialog = gdu_error_dialog_new_for_drive (GTK_WINDOW (gdu_shell_get_toplevel (shell)),
                                                           device,
@@ -1417,7 +1449,7 @@ diff -ruN -x '*.orig' a/src/palimpsest/gdu-section-linux-md-drive.c b/src/palimp
                                                           error);
                  gtk_widget_show_all (dialog);
                  gtk_window_present (GTK_WINDOW (dialog));
-@@ -356,7 +355,7 @@
+@@ -356,7 +351,7 @@
                  GtkWidget *dialog;
                  dialog = gdu_error_dialog_new (GTK_WINDOW (gdu_shell_get_toplevel (shell)),
                                                 GDU_PRESENTABLE (drive),
@@ -1426,7 +1458,7 @@ diff -ruN -x '*.orig' a/src/palimpsest/gdu-section-linux-md-drive.c b/src/palimp
                                                 error);
                  gtk_widget_show_all (dialog);
                  gtk_window_present (GTK_WINDOW (dialog));
-@@ -386,10 +385,10 @@
+@@ -386,10 +381,10 @@
                  GError *error;
                  error = g_error_new (GDU_ERROR,
                                       GDU_ERROR_FAILED,
@@ -1439,7 +1471,7 @@ diff -ruN -x '*.orig' a/src/palimpsest/gdu-section-linux-md-drive.c b/src/palimp
                                                 error);
                  gtk_widget_show_all (dialog);
                  gtk_window_present (GTK_WINDOW (dialog));
-@@ -405,7 +404,7 @@
+@@ -405,7 +400,7 @@
  
                  dialog = gdu_confirmation_dialog_new (toplevel,
                                                        GDU_PRESENTABLE (drive),
@@ -1448,7 +1480,7 @@ diff -ruN -x '*.orig' a/src/palimpsest/gdu-section-linux-md-drive.c b/src/palimp
                                                        _("_Start"));
                  gtk_widget_show_all (dialog);
                  response = gtk_dialog_run (GTK_DIALOG (dialog));
-@@ -451,7 +450,7 @@
+@@ -451,7 +446,7 @@
                  GtkWidget *dialog;
                  dialog = gdu_error_dialog_new_for_drive (GTK_WINDOW (gdu_shell_get_toplevel (data->shell)),
                                                           device,
@@ -1457,7 +1489,7 @@ diff -ruN -x '*.orig' a/src/palimpsest/gdu-section-linux-md-drive.c b/src/palimp
                                                           error);
                  gtk_widget_show_all (dialog);
                  gtk_window_present (GTK_WINDOW (dialog));
-@@ -474,7 +473,7 @@
+@@ -474,7 +469,7 @@
                  GtkWidget *dialog;
                  dialog = gdu_error_dialog_new_for_drive (GTK_WINDOW (gdu_shell_get_toplevel (data->shell)),
                                                           device,
@@ -1466,7 +1498,7 @@ diff -ruN -x '*.orig' a/src/palimpsest/gdu-section-linux-md-drive.c b/src/palimp
                                                           error);
                  gtk_widget_show_all (dialog);
                  gtk_window_present (GTK_WINDOW (dialog));
-@@ -522,11 +521,11 @@
+@@ -522,11 +517,11 @@
          if (slave_flags & GDU_LINUX_MD_DRIVE_SLAVE_FLAGS_NOT_ATTACHED)
                  goto out;
  
@@ -1480,7 +1512,7 @@ diff -ruN -x '*.orig' a/src/palimpsest/gdu-section-linux-md-drive.c b/src/palimp
                                                           _("_Remove"));
          gtk_widget_show_all (dialog);
          response = gtk_dialog_run (GTK_DIALOG (dialog));
-@@ -563,7 +562,7 @@
+@@ -563,7 +558,7 @@
                  GtkWidget *dialog;
                  dialog = gdu_error_dialog_new_for_drive (GTK_WINDOW (gdu_shell_get_toplevel (shell)),
                                                           device,
@@ -1489,7 +1521,7 @@ diff -ruN -x '*.orig' a/src/palimpsest/gdu-section-linux-md-drive.c b/src/palimp
                                                           error);
                  gtk_widget_show_all (dialog);
                  gtk_window_present (GTK_WINDOW (dialog));
-@@ -647,7 +646,7 @@
+@@ -647,7 +642,7 @@
                  GtkWidget *dialog;
                  dialog = gdu_error_dialog_new_for_drive (GTK_WINDOW (gdu_shell_get_toplevel (data->shell)),
                                                           device,
@@ -1498,7 +1530,7 @@ diff -ruN -x '*.orig' a/src/palimpsest/gdu-section-linux-md-drive.c b/src/palimp
                                                           error);
                  gtk_widget_show_all (dialog);
                  gtk_window_present (GTK_WINDOW (dialog));
-@@ -669,7 +668,7 @@
+@@ -669,7 +664,7 @@
          GError *error = g_error_new (GDU_ERROR, GDU_ERROR_FAILED,
                                       _("A new partition was removed in the meantime"));
  
@@ -1507,7 +1539,7 @@ diff -ruN -x '*.orig' a/src/palimpsest/gdu-section-linux-md-drive.c b/src/palimp
          g_error_free (error);
          data->failed = TRUE;
  }
-@@ -691,7 +690,7 @@
+@@ -691,7 +686,7 @@
                  gdu_shell_raise_error (data->shell,
                                         NULL,
                                         error,
@@ -1516,7 +1548,7 @@ diff -ruN -x '*.orig' a/src/palimpsest/gdu-section-linux-md-drive.c b/src/palimp
                  g_error_free (error);
                  data->failed = TRUE;
                  do_create_volumes (data);
-@@ -735,7 +734,7 @@
+@@ -735,7 +730,7 @@
                  GtkWidget *dialog;
                  dialog = gdu_error_dialog_new_for_drive (GTK_WINDOW (gdu_shell_get_toplevel (data->shell)),
                                                           device,
@@ -1525,7 +1557,7 @@ diff -ruN -x '*.orig' a/src/palimpsest/gdu-section-linux-md-drive.c b/src/palimp
                                                           error);
                  gtk_widget_show_all (dialog);
                  gtk_window_present (GTK_WINDOW (dialog));
-@@ -911,7 +910,7 @@
+@@ -911,7 +906,7 @@
                  GtkWidget *dialog;
                  dialog = gdu_error_dialog_new_for_drive (GTK_WINDOW (gdu_shell_get_toplevel (shell)),
                                                           device,
@@ -1534,7 +1566,7 @@ diff -ruN -x '*.orig' a/src/palimpsest/gdu-section-linux-md-drive.c b/src/palimp
                                                           error);
                  gtk_widget_show_all (dialog);
                  gtk_window_present (GTK_WINDOW (dialog));
-@@ -972,7 +971,7 @@
+@@ -972,7 +967,7 @@
  
          label = gtk_label_new (NULL);
          gtk_misc_set_alignment (GTK_MISC (label), 0.0, 0.5);
@@ -1543,7 +1575,23 @@ diff -ruN -x '*.orig' a/src/palimpsest/gdu-section-linux-md-drive.c b/src/palimp
          gtk_label_set_markup (GTK_LABEL (label), s);
          g_free (s);
          gtk_box_pack_start (GTK_BOX (section), label, FALSE, FALSE, 0);
-@@ -1031,8 +1030,8 @@
+@@ -986,14 +981,10 @@
+ 
+         elements = g_ptr_array_new_with_free_func (g_object_unref);
+ 
+-        element = gdu_details_element_new (_("Level:"), NULL, NULL);
++        element = gdu_details_element_new (_("Kind:"), NULL, NULL);
+         g_ptr_array_add (elements, element);
+         section->priv->level_element = element;
+ 
+-        element = gdu_details_element_new (_("Metadata Version:"), NULL, NULL);
+-        g_ptr_array_add (elements, element);
+-        section->priv->metadata_version_element = element;
+-
+         element = gdu_details_element_new (_("Name:"), NULL, NULL);
+         g_ptr_array_add (elements, element);
+         section->priv->name_element = element;
+@@ -1031,8 +1022,8 @@
          elements = g_ptr_array_new_with_free_func (g_object_unref);
  
          button_element = gdu_button_element_new ("gdu-raid-array-start",
@@ -1554,7 +1602,7 @@ diff -ruN -x '*.orig' a/src/palimpsest/gdu-section-linux-md-drive.c b/src/palimp
          g_signal_connect (button_element,
                            "clicked",
                            G_CALLBACK (on_md_start_button_clicked),
-@@ -1041,8 +1040,8 @@
+@@ -1041,8 +1032,8 @@
          section->priv->md_start_button = button_element;
  
          button_element = gdu_button_element_new ("gdu-raid-array-stop",
@@ -1565,7 +1613,7 @@ diff -ruN -x '*.orig' a/src/palimpsest/gdu-section-linux-md-drive.c b/src/palimp
          g_signal_connect (button_element,
                            "clicked",
                            G_CALLBACK (on_md_stop_button_clicked),
-@@ -1051,8 +1050,8 @@
+@@ -1051,8 +1042,8 @@
          section->priv->md_stop_button = button_element;
  
          button_element = gdu_button_element_new ("nautilus-gdu",
@@ -1576,7 +1624,7 @@ diff -ruN -x '*.orig' a/src/palimpsest/gdu-section-linux-md-drive.c b/src/palimp
          g_signal_connect (button_element,
                            "clicked",
                            G_CALLBACK (gdu_section_drive_on_format_button_clicked),
-@@ -1061,8 +1060,8 @@
+@@ -1061,8 +1052,8 @@
          section->priv->format_button = button_element;
  
          button_element = gdu_button_element_new ("gdu-check-disk",
@@ -1587,7 +1635,7 @@ diff -ruN -x '*.orig' a/src/palimpsest/gdu-section-linux-md-drive.c b/src/palimp
          g_signal_connect (button_element,
                            "clicked",
                            G_CALLBACK (on_check_button_clicked),
-@@ -1082,7 +1081,7 @@
+@@ -1082,7 +1073,7 @@
  
          button_element = gdu_button_element_new ("gtk-execute", /* TODO: better icon */
                                                   _("_Benchmark"),
@@ -1598,8 +1646,19 @@ diff -ruN -x '*.orig' a/src/palimpsest/gdu-section-linux-md-drive.c b/src/palimp
                            G_CALLBACK (gdu_section_drive_on_benchmark_button_clicked),
 diff -ruN -x '*.orig' a/src/palimpsest/gdu-section-volumes.c b/src/palimpsest/gdu-section-volumes.c
 --- a/src/palimpsest/gdu-section-volumes.c	2026-12-29 20:27:13.126702317 +0000
-+++ b/src/palimpsest/gdu-section-volumes.c	2026-12-29 20:27:13.138783862 +0000
-@@ -2191,8 +2191,8 @@
++++ b/src/palimpsest/gdu-section-volumes.c	2027-01-02 09:05:21.706512740 +0000
+@@ -2170,7 +2170,9 @@
+                         show_fs_mount_button = TRUE;
+                 }
+ 
+-                show_fs_check_button = TRUE;
++                /* ZFS checks the whole pool, from the pool's own section */
++                show_fs_check_button = g_strcmp0 (id_type, "zfs") != 0;
++                show_format_button = show_fs_check_button;
+ 
+         } else if (g_strcmp0 (id_usage, "crypto") == 0) {
+ 
+@@ -2191,8 +2193,8 @@
  
          } else if (d != NULL && gdu_device_is_linux_md_component (d)) {
  

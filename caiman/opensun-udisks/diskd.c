@@ -31,6 +31,9 @@
 
 #define ROOT "/org/freedesktop/UDisks2"
 #define MEDIA "/media"
+/* In two pieces, since SunPort turns whole paths of this kind into ours */
+#define SBIN "/" "usr/sbin/"
+#define SYSTEM_PATH "/" "usr/sbin:/" "usr/bin:/sbin"
 #define MIB (1024 * 1024)
 #define GPT_FAT "ebd0a0a2-b9e5-4433-87c0-68b6b72699c7"
 #define GPT_ZFS "6a898cc3-1dd2-11b2-99a6-080020736631"
@@ -71,7 +74,7 @@ run (GError **error, const char *input, const char *program, ...)
 {
 	GPtrArray *argv = g_ptr_array_new ();
 	GSubprocessLauncher *l = g_subprocess_launcher_new (G_SUBPROCESS_FLAGS_STDIN_PIPE | G_SUBPROCESS_FLAGS_STDOUT_PIPE | G_SUBPROCESS_FLAGS_STDERR_PIPE);
-	static const char *const env[] = { "PATH=/usr/sbin:/usr/bin:/sbin", "LC_ALL=C", NULL };
+	static const char *const env[] = { "PATH=" SYSTEM_PATH, "LC_ALL=C", NULL };
 	GSubprocess *p;
 	char *out = NULL, *err = NULL;
 	gboolean ok = FALSE;
@@ -134,11 +137,58 @@ pool_path (guint64 guid)
 }
 
 static gboolean
-is_system (Dev *d)
+is_running_system (World *w, Pool *p)
 {
-	if (d->pool != NULL)
-		return TRUE;
-	return !d->drive->removable && !d->drive->hotplug && strcmp (d->drive->bus, "usb") != 0;
+	char *id = g_strconcat ("zpool_", p->name, NULL);
+	Dev *d = world_find (w, id);
+
+	g_free (id);
+	return d != NULL && d->mounts != NULL && g_strv_contains ((const char *const *) d->mounts, "/");
+}
+
+/* Has the running system any of its disks here? */
+static gboolean
+has_running_system (World *w, Drive *v)
+{
+	for (guint i = 0; i < w->devs->len; i++) {
+		Dev *d = w->devs->pdata[i];
+		Pool *p = d->drive == v ? world_find_pool (w, d->member_of) : NULL;
+
+		if (p != NULL && p->imported && is_running_system (w, p))
+			return TRUE;
+	}
+	return FALSE;
+}
+
+/* Does the running system start from this partition? Nothing has it open, so nothing else would protect it. */
+static gboolean
+starts_system (World *w, Dev *d)
+{
+	static const char *const types[] = {
+		"c12a7328-f81f-11d2-ba4b-00a0c93ec93b",		/* EFI System */
+		"21686148-6449-6e6f-744e-656564454649",		/* BIOS boot */
+		"6a82cb45-1dd2-11b2-99a6-080020736631",		/* Solaris boot */
+		"6a945a3b-1dd2-11b2-99a6-080020736631",		/* Solaris reserved */
+	};
+
+	for (guint i = 0; d->part != NULL && i < G_N_ELEMENTS (types); i++)
+		if (g_ascii_strcasecmp (d->part->type, types[i]) == 0)
+			return has_running_system (w, d->drive);
+	return FALSE;
+}
+
+/* Only what people plug in is not part of the system. The kernel's
+ * "hotpluggable" says nothing here: disks in the machine have it too. */
+static gboolean
+is_external (Drive *v)
+{
+	return v->removable || strcmp (v->bus, "usb") == 0 || strcmp (v->bus, "ieee1394") == 0;
+}
+
+static gboolean
+is_system (World *w, Dev *d)
+{
+	return d->pool != NULL || !is_external (d->drive) || has_running_system (w, d->drive);
 }
 
 static Dev *
@@ -167,7 +217,7 @@ show_drive (UDisksDrive *i, Drive *v)
 	udisks_drive_set_wwn (i, "");
 	udisks_drive_set_id (i, id);
 	udisks_drive_set_size (i, v->size);
-	udisks_drive_set_removable (i, v->removable || v->hotplug || strcmp (v->bus, "usb") == 0);
+	udisks_drive_set_removable (i, is_external (v));
 	udisks_drive_set_media_removable (i, v->removable);
 	udisks_drive_set_media_available (i, v->media);
 	udisks_drive_set_media_change_detected (i, TRUE);
@@ -193,9 +243,8 @@ show_block (UDisksBlock *i, World *w, Dev *d)
 	char *nice = d->pool == NULL && d->part == NULL ? g_strconcat ("/dev/dsk/", d->drive->name, NULL) : g_strdup (file);
 	char *drive = d->drive != NULL ? drive_path (d->drive) : g_strdup ("/");
 	char *member = pool_path (d->member_of), *raid = pool_path (d->pool != NULL ? d->pool->guid : 0);
-	gboolean system = is_system (d);
+	gboolean system = is_system (w, d);
 
-	(void) w;
 	udisks_block_set_device (i, file);
 	udisks_block_set_preferred_device (i, nice);
 	udisks_block_set_symlinks (i, none);
@@ -576,7 +625,7 @@ op_begin (Op *op, gpointer iface, GDBusMethodInvocation *inv, GVariant *options,
 		}
 	if (op->d != NULL) {
 		before = identity (op->d);
-		system = is_system (op->d);
+		system = is_system (world, op->d);
 		what = op->d->pool != NULL ? g_strdup (op->d->pool->name) :
 		    g_strstrip (g_strdup_printf ("%s %s", str (op->d->drive->vendor), *str (op->d->drive->model) ? op->d->drive->model : op->d->drive->name));
 	} else if (op->p != NULL) {
@@ -646,6 +695,10 @@ sorry (GDBusMethodInvocation *inv, GError *error)
 {
 	if (error == NULL)
 		error = g_error_new (UDISKS_ERROR, UDISKS_ERROR_FAILED, "Unknown error");
+	if (error->domain == G_IO_ERROR || error->domain == G_SPAWN_ERROR) {
+		error->domain = UDISKS_ERROR;
+		error->code = UDISKS_ERROR_FAILED;
+	}
 	if (error->domain == TABLE_ERROR) {
 		int code = error->code == TABLE_UNSUPPORTED ? UDISKS_ERROR_NOT_SUPPORTED : UDISKS_ERROR_FAILED;
 
@@ -690,6 +743,8 @@ check_free (Dev *d, GError **error)
 		return FAIL (UDISKS_ERROR_NOT_SUPPORTED, "This can't be done to a pool");
 	if (d->drive->readonly)
 		return FAIL (UDISKS_ERROR_FAILED, "The disk is read-only");
+	if (starts_system (world, d))
+		return FAIL (UDISKS_ERROR_DEVICE_BUSY, "The running system starts from it");
 	for (guint i = 0; i < world->devs->len; i++) {
 		Dev *o = world->devs->pdata[i];
 
@@ -698,9 +753,13 @@ check_free (Dev *d, GError **error)
 		if (o == d || d->part == NULL || o->part == NULL || (d->part->container && o->part->contained))
 			busy = TRUE;
 	}
-	if (!busy && g_spawn_command_line_sync ("/usr/sbin/swap -l", &swap, NULL, NULL, NULL)) {
-		char **lines = g_strsplit (swap, "\n", -1);
+	/* It fails when there is no swap, but it has to run */
+	if (!busy) {
+		char **lines;
 
+		if (!g_spawn_command_line_sync (SBIN "swap -l", &swap, NULL, NULL, error))
+			return FALSE;
+		lines = g_strsplit (swap, "\n", -1);
 		for (guint i = 0; lines[i] != NULL; i++) {
 			char *name = g_strndup (lines[i], strcspn (lines[i], " \t"));
 			Dev *o = world_find_special (world, name);
@@ -719,7 +778,7 @@ check_free (Dev *d, GError **error)
 static void
 settle (void)
 {
-	(void) run (NULL, NULL, "/usr/sbin/devfsadm", "-c", "disk", NULL);
+	(void) run (NULL, NULL, SBIN "devfsadm", "-c", "disk", NULL);
 }
 
 static gboolean
@@ -815,7 +874,7 @@ format (Dev *d, const char *type, GVariant *options, GError **error)
 	if (strcmp (type, "zfs") == 0) {
 		if (!pool_name_ok (label, error) || !change_table (d, clear, d, error))
 			goto out;
-		ok = run (error, NULL, "/usr/sbin/zpool", "create", "-O", "compression=on", label, blk, NULL);
+		ok = run (error, NULL, SBIN "zpool", "create", "-O", "compression=on", label, blk, NULL);
 	} else if (strcmp (type, "vfat") == 0) {
 		GString *o = g_string_new (d->part == NULL ? "nofdisk" : "");
 		const char *fat = d->size < 512 * (guint64) MIB ? d->size < 16 * MIB ? "12" : "16" : "32";
@@ -825,12 +884,12 @@ format (Dev *d, const char *type, GVariant *options, GError **error)
 		g_strlcpy (name, label, sizeof name);
 		g_strcanon (name, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 -_", '_');
 		g_string_append_printf (o, "%sfat=%s%s%s", o->len > 0 ? "," : "", fat, *name != '\0' ? ",b=" : "", name);
-		ok = change_table (d, clear, d, error) && run (error, "y\n", "/usr/sbin/mkfs", "-F", "pcfs", "-o", o->str, raw, NULL);
+		ok = change_table (d, clear, d, error) && run (error, "y\n", SBIN "mkfs", "-F", "pcfs", "-o", o->str, raw, NULL);
 		g_string_free (o, TRUE);
 	} else if (strcmp (type, "ufs") == 0) {
 		char *sectors = g_strdup_printf ("%" G_GUINT64_FORMAT, d->size / 512);
 
-		ok = change_table (d, clear, d, error) && run (error, NULL, "/usr/sbin/mkfs", "-F", "ufs", raw, sectors, NULL);
+		ok = change_table (d, clear, d, error) && run (error, NULL, SBIN "mkfs", "-F", "ufs", raw, sectors, NULL);
 		g_free (sectors);
 	} else {
 		FAIL (UDISKS_ERROR_NOT_SUPPORTED, "File systems of type %s can't be made on illumos", type);
@@ -992,7 +1051,7 @@ on_mount (UDisksFilesystem *i, GDBusMethodInvocation *inv, GVariant *options)
 	else if (d->mounts[0] != NULL)
 		FAIL (UDISKS_ERROR_ALREADY_MOUNTED, "It is already mounted at %s", d->mounts[0]);
 	else if (d->pool != NULL) {
-		ok = run (error, NULL, "/usr/sbin/zfs", "mount", d->pool->name, NULL);
+		ok = run (error, NULL, SBIN "zfs", "mount", d->pool->name, NULL);
 		if (ok) {
 			char *id = g_strdup (d->id);
 
@@ -1011,7 +1070,7 @@ on_mount (UDisksFilesystem *i, GDBusMethodInvocation *inv, GVariant *options)
 		gboolean ro = d->drive->readonly || strcmp (wanted, "ro") == 0;
 
 		/* nosuid also means no devices */
-		ok = run (error, NULL, "/usr/sbin/mount", "-F", filesystems[kind].illumos, "-o", ro ? "ro,nosuid" : "rw,nosuid", blk, where, NULL);
+		ok = run (error, NULL, SBIN "mount", "-F", filesystems[kind].illumos, "-o", ro ? "ro,nosuid" : "rw,nosuid", blk, where, NULL);
 		if (ok)
 			g_hash_table_replace (mounted_by, g_strdup (where), GUINT_TO_POINTER (uid));
 		else
@@ -1050,12 +1109,12 @@ on_unmount (UDisksFilesystem *i, GDBusMethodInvocation *inv, GVariant *options)
 	else if (g_strv_contains ((const char *const *) d->mounts, "/"))
 		FAIL (UDISKS_ERROR_DEVICE_BUSY, "The running system is on it");
 	else if (d->pool != NULL)
-		ok = run (error, NULL, "/usr/sbin/zfs", "unmount", d->pool->name, NULL);
+		ok = run (error, NULL, SBIN "zfs", "unmount", d->pool->name, NULL);
 	else {
 		ok = TRUE;
 		for (guint n = 0; ok && d->mounts[n] != NULL; n++) {
-			ok = flag (options, "force") ? run (error, NULL, "/usr/sbin/umount", "-f", d->mounts[n], NULL) :
-			    run (error, NULL, "/usr/sbin/umount", d->mounts[n], NULL);
+			ok = flag (options, "force") ? run (error, NULL, SBIN "umount", "-f", d->mounts[n], NULL) :
+			    run (error, NULL, SBIN "umount", d->mounts[n], NULL);
 			if (ok && g_str_has_prefix (d->mounts[n], MEDIA "/"))
 				(void) rmdir (d->mounts[n]);
 			if (ok)
@@ -1081,7 +1140,7 @@ fsck (Dev *d, const char *answer, gboolean *clean, GError **error)
 	else if (d->mounts[0] != NULL)
 		FAIL (UDISKS_ERROR_DEVICE_BUSY, "Unmount it first");
 	else {
-		*clean = run (&e, NULL, "/usr/sbin/fsck", "-F", filesystems[kind].illumos, answer, raw, NULL);
+		*clean = run (&e, NULL, SBIN "fsck", "-F", filesystems[kind].illumos, answer, raw, NULL);
 		g_clear_error (&e);
 		ok = TRUE;
 	}
@@ -1253,6 +1312,8 @@ modify (Op *op, Edit x, GError **error)
 		return gone (error);
 	if (op->d->drive->readonly)
 		return FAIL (UDISKS_ERROR_FAILED, "The disk is read-only");
+	if (starts_system (world, op->d))
+		return FAIL (UDISKS_ERROR_DEVICE_BUSY, "The running system starts from it");
 	x.number = op->d->part->number;
 	return change_table (op->d, do_modify, &x, error);
 }
@@ -1322,23 +1383,13 @@ connect_drive (UDisksDrive *i)
 /* ---- pools ---- */
 
 static gboolean
-is_running_system (Pool *p)
-{
-	char *id = g_strconcat ("zpool_", p->name, NULL);
-	Dev *d = world_find (world, id);
-
-	g_free (id);
-	return d != NULL && g_strv_contains ((const char *const *) d->mounts, "/");
-}
-
-static gboolean
 on_start (UDisksMDRaid *i, GDBusMethodInvocation *inv, GVariant *options)
 {
 	BEGIN ("manage-md-raid", "md-raid-start");
 	char *guid = g_strdup_printf ("%" G_GUINT64_FORMAT, op.p->guid);
 
 	/* Without -f: a pool that another system uses stays with it */
-	ok = op.p->imported || run (error, NULL, "/usr/sbin/zpool", "import", guid, NULL);
+	ok = op.p->imported || run (error, NULL, SBIN "zpool", "import", guid, NULL);
 	g_free (guid);
 	END (udisks_mdraid_complete_start (i, inv));
 }
@@ -1347,8 +1398,8 @@ static gboolean
 on_stop (UDisksMDRaid *i, GDBusMethodInvocation *inv, GVariant *options)
 {
 	BEGIN ("manage-md-raid", "md-raid-stop");
-	ok = is_running_system (op.p) ? FAIL (UDISKS_ERROR_DEVICE_BUSY, "The running system is on it") :
-	    !op.p->imported || run (error, NULL, "/usr/sbin/zpool", "export", op.p->name, NULL);
+	ok = is_running_system (world, op.p) ? FAIL (UDISKS_ERROR_DEVICE_BUSY, "The running system is on it") :
+	    !op.p->imported || run (error, NULL, SBIN "zpool", "export", op.p->name, NULL);
 	END (udisks_mdraid_complete_stop (i, inv));
 }
 
@@ -1356,9 +1407,9 @@ static gboolean
 on_pool_delete (UDisksMDRaid *i, GDBusMethodInvocation *inv, GVariant *options)
 {
 	BEGIN ("manage-md-raid", "md-raid-delete");
-	ok = is_running_system (op.p) ? FAIL (UDISKS_ERROR_DEVICE_BUSY, "The running system is on it") :
+	ok = is_running_system (world, op.p) ? FAIL (UDISKS_ERROR_DEVICE_BUSY, "The running system is on it") :
 	    !op.p->imported ? FAIL (UDISKS_ERROR_FAILED, "Start the pool first") :
-	    run (error, NULL, "/usr/sbin/zpool", "destroy", op.p->name, NULL);
+	    run (error, NULL, SBIN "zpool", "destroy", op.p->name, NULL);
 	END (udisks_mdraid_complete_delete (i, inv));
 }
 
@@ -1367,8 +1418,8 @@ on_sync_action (UDisksMDRaid *i, GDBusMethodInvocation *inv, const char *action,
 {
 	BEGIN ("manage-md-raid", NULL);
 	ok = !op.p->imported ? FAIL (UDISKS_ERROR_FAILED, "Start the pool first") :
-	    strcmp (action, "idle") == 0 ? run (error, NULL, "/usr/sbin/zpool", "scrub", "-s", op.p->name, NULL) :
-	    run (error, NULL, "/usr/sbin/zpool", "scrub", op.p->name, NULL);
+	    strcmp (action, "idle") == 0 ? run (error, NULL, SBIN "zpool", "scrub", "-s", op.p->name, NULL) :
+	    run (error, NULL, SBIN "zpool", "scrub", op.p->name, NULL);
 	END (udisks_mdraid_complete_request_sync_action (i, inv));
 }
 
@@ -1406,13 +1457,13 @@ on_add (UDisksMDRaid *i, GDBusMethodInvocation *inv, const char *path, GVariant 
 	}
 	if (d != NULL && change_table (d, clear, d, error)) {
 		if (old != NULL)		/* takes the place of a broken one */
-			ok = run (error, NULL, "/usr/sbin/zpool", "replace", op.p->name, old, blk, NULL);
+			ok = run (error, NULL, SBIN "zpool", "replace", op.p->name, old, blk, NULL);
 		else if (!flag (options, "expand"))
-			ok = run (error, NULL, "/usr/sbin/zpool", "add", op.p->name, "spare", blk, NULL);
+			ok = run (error, NULL, SBIN "zpool", "add", op.p->name, "spare", blk, NULL);
 		else if (strcmp (op.p->level, "raid1") == 0)
-			ok = run (error, NULL, "/usr/sbin/zpool", "attach", op.p->name, first, blk, NULL);
+			ok = run (error, NULL, SBIN "zpool", "attach", op.p->name, first, blk, NULL);
 		else if (strcmp (op.p->level, "raid0") == 0)
-			ok = run (error, NULL, "/usr/sbin/zpool", "add", op.p->name, blk, NULL);
+			ok = run (error, NULL, SBIN "zpool", "add", op.p->name, blk, NULL);
 		else
 			FAIL (UDISKS_ERROR_NOT_SUPPORTED, "Disks can't be added to a raidz group");
 	}
@@ -1438,9 +1489,9 @@ on_remove (UDisksMDRaid *i, GDBusMethodInvocation *inv, const char *path, GVaria
 		char *guid = g_strdup_printf ("%" G_GUINT64_FORMAT, found->guid);
 
 		if (found->spare)
-			ok = run (error, NULL, "/usr/sbin/zpool", "remove", op.p->name, guid, NULL);
+			ok = run (error, NULL, SBIN "zpool", "remove", op.p->name, guid, NULL);
 		else if (strcmp (op.p->level, "raid1") == 0)
-			ok = run (error, NULL, "/usr/sbin/zpool", "detach", op.p->name, guid, NULL);
+			ok = run (error, NULL, SBIN "zpool", "detach", op.p->name, guid, NULL);
 		else
 			FAIL (UDISKS_ERROR_NOT_SUPPORTED, "Only spares and disks of a mirror can be taken out. Add a new disk to replace a broken one.");
 		g_free (guid);
@@ -1497,7 +1548,7 @@ create_pool (const char *const *blocks, const char *level, const char *name, GEr
 			FAIL (UDISKS_ERROR_FAILED, "There is a pool named “%s” already", name);
 			goto out;
 		}
-	for (const char *const *c = (const char *const[]) { "/usr/sbin/zpool", "create", "-O", "compression=on", name, kinds[k].word, NULL }; *c != NULL; c++)
+	for (const char *const *c = (const char *const[]) { SBIN "zpool", "create", "-O", "compression=on", name, kinds[k].word, NULL }; *c != NULL; c++)
 		g_ptr_array_add (argv, g_strdup (*c));
 	/* First look at all of them, then change something */
 	for (guint i = 0; blocks[i] != NULL; i++) {
@@ -1717,7 +1768,7 @@ main (void)
 	/* Files made here are never for others to write */
 	umask (022);
 	(void) signal (SIGPIPE, SIG_IGN);
-	(void) setenv ("PATH", "/usr/sbin:/usr/bin:/sbin", 1);
+	(void) setenv ("PATH", SYSTEM_PATH, 1);
 	loop = g_main_loop_new (NULL, FALSE);
 	bus = g_bus_get_sync (G_BUS_TYPE_SYSTEM, NULL, &e);
 	if (bus != NULL)

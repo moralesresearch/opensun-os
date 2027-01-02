@@ -24,9 +24,9 @@ svccfg import /lib/svc/manifest/system/polkit.xml; svccfg import /lib/svc/manife
 sleep 12; svcs $D polkit opensun-diskd; svcs -xv opensun-diskd | head -12; ps -ef | grep -E 'dbus-daemon|polkitd|diskd' | grep -v grep
 [ "$(svcs -H -o state opensun-diskd)" = online ] || { G_MESSAGES_DEBUG=all timeout 10 $P/lib/opensun-diskd 2>&1 | tail -20; svcadm clear opensun-diskd; sleep 3; }
 
-timeout 1200 /opt/local/bin/python3.13 -I $T/test.py > $L/disks.txt 2>&1; echo "test.py left with $?" >> $L/disks.txt
-cat $L/disks.txt; cp /var/svc/log/system-opensun-diskd*.log $L/diskd.log; tail -40 $L/diskd.log; ls /var/cores /core* $V/core 2>/dev/null
-pstack $(pgrep opensun-diskd) > $L/pstack.txt 2>&1; grep -c "disks: ok" $L/disks.txt
+timeout 1200 /opt/local/bin/python3.13 -I $T/test.py > $L/disks.log 2>&1; echo "test.py left with $?" >> $L/disks.log
+cat $L/disks.log; cp /var/svc/log/system-opensun-diskd*.log $L/diskd.log; tail -40 $L/diskd.log; ls /var/cores /core* $V/core 2>/dev/null
+pstack $(pgrep opensun-diskd) > $L/pstack.txt 2>&1; grep -c "disks: ok" $L/disks.log
 
 # The window
 W=$P/bin/palimpsest; [ -x $W ] || { say "FAIL the window was not built"; exit 1; }
@@ -42,4 +42,4 @@ sleep 20; shot window; xdotool search --name . getwindowname 2>/dev/null | head
 # down the list of disks
 for n in 1 2 3 4 5 6; do xdotool mousemove 120 $((110 + 45 * n)) click 1; sleep 3; shot window-$n; done
 head -40 $L/window.log
-! grep 'disks: FAIL' $L/disks.txt
+! grep 'disks: FAIL' $L/disks.log
