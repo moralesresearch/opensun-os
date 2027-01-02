@@ -30,7 +30,7 @@ const wasm = new Uint8Array([0,97,115,109,1,0,0,0,1,7,1,96,2,127,127,1,127,3,2,1
   let g = c.getContext('2d'); g.fillStyle = 'purple'; g.fillRect(0, 0, 300, 80); r.push('canvas ' + g.getImageData(1, 1, 1, 1).data);
   let w = new Worker(URL.createObjectURL(new Blob(['postMessage("worker ok")']))); r.push(await new Promise(f => w.onmessage = e => f(e.data)));
   let a = new AudioContext(); r.push('audio ' + a.state); let o = new OfflineAudioContext(1, 100, 44100); r.push('offline audio ' + (await o.startRendering()).length);
-  await new Promise(f => { let q = indexedDB.open('x'); q.onsuccess = f; q.onerror = f }); r.push('storage');
+  await new Promise((f, no) => { let q = indexedDB.open('x'); q.onsuccess = f; q.onerror = () => no(q.error) }); r.push('storage');
   let x = await fetch('/tell?' + encodeURIComponent(r.join('; '))); p.textContent = r.join('; ');
 })().catch(e => fetch('/tell?' + encodeURIComponent('ERROR ' + e + ' after ' + r.join('; '))));
 </script>
@@ -38,6 +38,7 @@ H
 (cd $V && exec python3.13 -m http.server 8077 --bind 127.0.0.1) > "$O/server.log" 2>&1 & S=$!
 title() { for w in $(xdotool search --onlyvisible --class firefox 2>/dev/null); do xdotool getwindowname $w; done; }
 quit() {  # NAME
+    pgrep -u eva -x 'firefox(-bin)?' >/dev/null || { no "$1: it was not running"; return; }
     pkill -TERM -u eva -x 'firefox(-bin)?'; for i in {1..30}; do pgrep -u eva -x 'firefox(-bin)?' >/dev/null || break; sleep 1; done
     pgrep -u eva -x 'firefox(-bin)?' >/dev/null && { no "$1: it does not stop"; pkill -KILL -u eva -x 'firefox(-bin)?'; } || ok "$1: it stops"; }
 
@@ -45,13 +46,15 @@ as_eva "firefox --no-remote --profile $V/eva/one http://127.0.0.1:8077/page.html
 for i in {1..60}; do grep -q 'GET /tell' "$O/server.log" && break; sleep 2; done; sleep 5
 python3.13 "$PNG" $V/fb/Xvfb_screen0 "$O/page.png"
 t=$(grep -o 'GET /tell[^ ]*' "$O/server.log" | head -1)
-case $t in *loop*wasm%2042*canvas%20128%2C0%2C128%2C255*worker%20ok*audio%20100*storage*) ok "the test page" ;; *) no "the test page: $t" ;; esac
+case $t in *loop%20-645128448%3B*wasm%2042*canvas%20128%2C0%2C128%2C255*worker%20ok*audio%20100*storage*) ok "the test page" ;; *) no "the test page: $t" ;; esac
 quit "the test page"
 
 as_eva "firefox --no-remote --profile $V/eva/two $WEB" > "$O/two.log" 2>&1 &
 for i in {1..60}; do title | grep -q OpenSun && break; sleep 2; done; sleep 5
 python3.13 "$PNG" $V/fb/Xvfb_screen0 "$O/web.png"
-title | grep OpenSun && ok "a page from the web" || { title; no "a page from the web"; }
+if title | grep OpenSun; then ok "a page from the web"
+elif /usr/bin/curl -fsS -m 60 -o /dev/null $WEB; then title; no "a page from the web"
+else echo "firefox: not checked: $WEB cannot be reached at all"; fi
 quit "a page from the web"
 
 install -d /etc/firefox/policies; cp "$VOLTOS/packages/opensun-branding/firefox-policies.json" /etc/firefox/policies/policies.json; chmod 644 /etc/firefox/policies/policies.json
