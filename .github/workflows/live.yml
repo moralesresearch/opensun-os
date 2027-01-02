@@ -16,7 +16,7 @@ concurrency:
 env:
   SUNPORT: 9c61ccb5b4316fae1e64d02b11b9e2712fd937143b49780b595b31360a79ad38
   RECIPES: 0b7cb51365fb602fca74446d3500af5add75becd
-  PACKAGES: efe441dfc46b17c8aeaef2872cd4d7f1ef5f30ae2ffb7fce0f4e666ef5304071   # moralesresearch/packages
+  PACKAGES: c655c7250b467a1b0960e53dc6c02d43613172513ed29680e80b867ea1b1b61b   # moralesresearch/packages
   BUILD: 53309596318          # our own run that built all of the packages
 jobs:
   image:

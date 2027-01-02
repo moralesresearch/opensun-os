@@ -1,0 +1,33 @@
+SPDX-License-Identifier: CDDL-1.0
+The installed system keeps neither the live session, its account, nor the installer.
+diff -ru -x __pycache__ -x '*.pyc' a/usr/src/cmd/slim-install/finish/install-finish b/usr/src/cmd/slim-install/finish/install-finish
+--- a/usr/src/cmd/slim-install/finish/install-finish	2027-01-02 18:01:54.399274538 +0000
++++ b/usr/src/cmd/slim-install/finish/install-finish	2027-01-02 18:01:54.416278566 +0000
+@@ -36,6 +36,7 @@
+ This Python script has been taken from the former install-finish shell script
+ with some tasks taken from the Transfer Module (transfer_mod.py).
+ '''
++import shutil
+ import sys
+ import getopt
+ import os
+@@ -267,14 +268,11 @@
+                 SA.append(ICTO.enable_happy_face_boot())
+             SA.append(ICTO.copy_splash_xpm())
+     SA.append(ICTO.smf_correct_sys_profile())
+-    if textinstall_exists():
+-        PKG_REMOVE_LIST = ['pkg:/system/install/media/internal',
+-                           'pkg:/system/install/text-install']
+-    else:
+-        # GUI installer
+-        PKG_REMOVE_LIST = ['pkg:/system/install/media/internal',
+-                           'pkg:/system/install/gui-install',
+-                           'pkg:/system/install/text-install']
++    # Live session first: it needs the installer, which needs this engine.
++    shutil.rmtree(BASEDIR + '/liveuser', ignore_errors=True)
++    PKG_REMOVE_LIST = ['pkg:/desktop/opensun-live',
++                       'pkg:/desktop/opensun-gui-install',
++                       'pkg:/desktop/caiman']
+     if NO_NETWORK:
+         SA.append(ICTO.do_not_configure_network())
+     elif IP_ADDRESS != "":

@@ -5,8 +5,7 @@
 for a small text image: make_manifest.py TEXT_MODE.xml REPOSITORY PACKAGE... > opensun.xml"""
 import re, sys
 src, repo, ours = sys.argv[1], sys.argv[2], sys.argv[3:]
-# Not OpenIndiana's "entire": it holds every package name that OpenIndiana has
-# to OpenIndiana's version, shell/bash-completion for one, which is ours here.
+# Not OpenIndiana's "entire": it cannot be installed together with our packages.
 BASE = ['minimal_install', 'x11/server/xorg', 'x11/server/xorg/driver/xorg-input-keyboard',
         'x11/server/xorg/driver/xorg-input-mouse', 'x11/server/xorg/driver/xorg-video-vesa',
         'x11/server/xorg/driver/xorg-video-illumosfb']
@@ -40,7 +39,9 @@ if '<post_install_repo_addl_authority>' not in s:
     s = s.replace('</post_install_repo_default_authority>', '</post_install_repo_default_authority>\n<post_install_repo_addl_authority>\n</post_install_repo_addl_authority>', 1)
 put('post_install_repo_addl_authority', '<main url="https://moralesresearch.github.io/packages/" authname="opensun-os"/>')
 put('packages', pkgs(['pkg:/' + b for b in BASE] + ['pkg://opensun-os/' + o for o in ours]))
-put('post_install_remove_packages', pkgs(['pkg:/minimal_install', 'pkg:/desktop/opensun-live']))
+# Removed from the image itself, not from the installed system: only the list.
+put('post_install_remove_packages', pkgs(['pkg:/minimal_install']))
+s, n = re.subn(r'(<live_img_compression type=")lzma', r'\1gzip', s); assert n == 1   # much faster to make
 s = s.replace('http://pkg.openindiana.org/', 'https://pkg.openindiana.org/')
 s = s.replace('type="dir">jack<', 'type="dir">liveuser<')
 # A test image: the boot test signs in on the serial line.

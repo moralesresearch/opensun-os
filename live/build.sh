@@ -28,6 +28,14 @@ C=$S/cmd/distro_const
 cp $C/*.xml $C/*.rng $C/finalizer_*.py $C/utils/* $D/; cp $C/text_install/* $D/text_install/; cp $C/loader/*.local $D/loader/
 mkdir -p /usr/share/lib/xml/rng; cp $S/lib/install_utils/*.rng /usr/share/lib/xml/rng/ || die "schema"
 cp live/opensun_image_mod $D/
+# OpenIndiana's programs and libraries do not run on this system's kernel.
+sed -i -e 's|^SVCCFG_CMD=.*|SVCCFG_CMD=/usr/sbin/svccfg|' -e '/^export LD_LIBRARY_PATH=/d' $D/boot_archive_configure
+sed -i -e 's|LD_LIBRARY_PATH=${PKG_IMG_PATH}/usr/lib ||' -e 's|\$TIME ${PKG_IMG_PATH}/*${LOFIADM}|$TIME ${LOFIADM}|' $D/post_boot_archive_pkg_image_mod
+! grep LD_LIBRARY_PATH $D/boot_archive_configure $D/post_boot_archive_pkg_image_mod && [ $(grep -cF '$TIME ${LOFIADM}' $D/post_boot_archive_pkg_image_mod) = 2 ] || die "the image's own programs"
+# What the steps call: 7za as "a -tgzip -mx=9 OUT IN", and etdump for USB sticks.
+[ -x /usr/bin/7za ] || { printf '#!/bin/sh\nexec /usr/bin/gzip -9 -c "$5" > "$4"\n' > /usr/bin/7za; chmod 755 /usr/bin/7za; }
+[ -x /usr/bin/etdump ] || pkg install -q $(pkg search -Ho pkg.name path:/usr/bin/etdump | head -1)
+for t in digest fiocompress:sbin etdump mkisofs uuidgen ed; do f=/usr/${t#*:}/${t%:*}; [ $t != ${t%:*} ] || f=/usr/bin/$t; [ -x $f ] || echo "live: no $f"; done
 mkdir -p $P/osol_install/distro_const; cp $C/{__init__,dc_checkpoint,dc_defs,dc_ti,dc_utils,ValidatorModule,DefaultsModule}.py $P/osol_install/distro_const/
 for t in ManifestRead ManifestServ; do cp $S/cmd/install-tools/$t.py /usr/bin/$t; done
 cp $C/distro_const.py /usr/bin/distro_const; cp $S/cmd/install-tools/usb{gen,copy} /usr/bin/
