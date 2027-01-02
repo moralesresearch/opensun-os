@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: CDDL-1.0
+# Copyright 2027 Abdon Morales
+#
+# Shows what is in the built packages that wait for a review.
+name: Package review
+on: { push: { branches: ['claude/project-thread-b6c04n'] } }
+permissions: { contents: read, actions: read }
+jobs:
+  show:
+    runs-on: ubuntu-24.04
+    steps:
+      - run: git clone -q "https://github.com/$GITHUB_REPOSITORY" . && git fetch -q origin "$GITHUB_REF" && git checkout -q "$GITHUB_SHA"
+      - run: gh run download 52580532002 -R moralesresearch/packages -n packages -D builds
+        env: { GH_TOKEN: '${{ github.token }}' }
+      - run: python3 package-review/dump.py
