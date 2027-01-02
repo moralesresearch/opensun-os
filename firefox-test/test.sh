@@ -8,6 +8,7 @@ export PATH=/opt/local/gcc13/bin:/opt/local/bin:/opt/local/sbin:/usr/bin:/usr/sb
 pkgin -y update >/dev/null
 pkgin -y install $(python3.13 -c "import glob, json; print(*sorted({d['name'] for f in glob.glob('built/*-*.json') for d in json.load(open(f))['runtime']['pkgsrc']}))") \
     modular-xorg-server modular-xorg-xvfb xdotool dejavu-ttf fontconfig dbus gcc13 > out/pkgin.log 2>&1 || tail out/pkgin.log
+pkg install -q system/header developer/linker; gcc --version | head -1
 for f in built/firefox-*.tgz; do gzcat $f | (cd / && gtar xf - 2>/dev/null || tar xf -); done
 B=$(ls $P/lib/firefox*/firefox | head -1); say "$B $(du -sh $(dirname $B) | cut -f1)"
 ldd -r $B $(dirname $B)/*.so 2>&1 | grep -E 'not found|not referenced' | awk '{print $NF, $(NF-1)}' | sort | uniq -c | sort -rn | head -30
