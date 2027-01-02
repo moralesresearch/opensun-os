@@ -15,6 +15,7 @@
 #   done               the system is installed
 #   boot-before        before the boot loader goes on the disk
 #   boot-after ROOT    after it; ROOT is where the new system is mounted
+#   boot-undo          puts the old boot files back (undo does, too)
 #
 # What changes in the pool (and is put back by undo):
 #   zroot/ROOT   -> rpool/opensun-1      the old system, whole
@@ -249,15 +250,26 @@ esps() {
 
 # Runs "$1 DISK SLICE FOLDER" for each, with the partition mounted on FOLDER
 each_esp() {
+    bad=0
     esps > "$state.esps"
     while read d s; do
         dir=$(mktemp -d /tmp/opensun-esp.XXXXXX) || return 1
         if try mount -F pcfs "/dev/dsk/${d}s$s" "$dir"; then
-            "$1" "$d" "$s" "$dir"
+            # By itself: whatever happens there, the partition is let go.
+            ( "$1" "$d" "$s" "$dir" ) || bad=1
             try umount "$dir"
         fi
         rmdir "$dir"
     done < "$state.esps"
+    return $bad
+}
+
+# Puts file $1 in the place of $2. installboot leaves its files read-only, so
+# writing over them fails.
+put() {
+    must cp "$1" "$2.new"
+    must rm -f "$2"
+    must mv "$2.new" "$2"
 }
 
 # Any spelling of a path on FAT: in_dir FOLDER EFI Boot bootx64.efi
@@ -277,7 +289,9 @@ save_boot() {
     grep twiddle_divisor "$f" >/dev/null && return 0
     must mkdir -p "$3/EFI/OpenSun"
     # Kept on the partition, so that it is there for a person too.
-    [ -f "$3/EFI/OpenSun/other.efi" ] || must cp "$f" "$3/EFI/OpenSun/other.efi"
+    [ -f "$3/EFI/OpenSun/other.efi" ] || put "$f" "$3/EFI/OpenSun/other.efi"
+    f=$(in_dir "$3" EFI Boot bootia32.efi) || return 0
+    [ -f "$3/EFI/OpenSun/other32.efi" ] || put "$f" "$3/EFI/OpenSun/other32.efi"
 }
 
 # The other system's own loader, as the firmware starts it
@@ -292,12 +306,12 @@ other_loader() {
 new_boot() {
     ours_efi=$(in_dir "$3" EFI Boot bootx64.efi) || { log "no boot loader on ${1}s$2"; return 1; }
     must mkdir -p "$3/EFI/OpenSun"
-    must cp "$ours_efi" "$3/EFI/OpenSun/loader64.efi"
+    put "$ours_efi" "$3/EFI/OpenSun/loader64.efi"
     if z=$(in_dir "$3" EFI zbm zfsbootmenu.efi) && [ -n "$(get $was $pool | grep ' ')" ]; then
         # The firmware's entry for OpenSun OS 1 names this file, and illumos
         # can't change such entries. So it starts the new system from here on.
-        [ -f "$3/EFI/OpenSun/opensun-1.efi" ] || must cp "$z" "$3/EFI/OpenSun/opensun-1.efi"
-        must cp "$ours_efi" "$z"
+        [ -f "$3/EFI/OpenSun/opensun-1.efi" ] || put "$z" "$3/EFI/OpenSun/opensun-1.efi"
+        put "$ours_efi" "$z"
         return
     fi
     other=$(other_loader "$3") || return 0
@@ -309,8 +323,13 @@ new_boot() {
 }
 
 old_boot() {
-    f=$(in_dir "$3" EFI OpenSun opensun-1.efi) && z=$(in_dir "$3" EFI zbm zfsbootmenu.efi) && try cp "$f" "$z"
-    f=$(in_dir "$3" EFI OpenSun other.efi) && z=$(in_dir "$3" EFI Boot bootx64.efi) && try cp "$f" "$z"
+    f=$(in_dir "$3" EFI OpenSun opensun-1.efi) && z=$(in_dir "$3" EFI zbm zfsbootmenu.efi) && put "$f" "$z"
+    f=$(in_dir "$3" EFI OpenSun other.efi) && z=$(in_dir "$3" EFI Boot bootx64.efi) && {
+        put "$f" "$z"
+        if z=$(in_dir "$3" EFI Boot bootia32.efi); then
+            if f=$(in_dir "$3" EFI OpenSun other32.efi); then put "$f" "$z"; else must rm -f "$z"; fi
+        fi
+    }
     try rm -rf "$3/EFI/OpenSun"
 }
 
@@ -324,7 +343,8 @@ case $1 in
         take "$2" "$3" "$4" ;;
     undo) undo ;;
     done) finish ;;
+    boot-undo) boot_undo ;;
     boot-before) : > "$state.boot"; each_esp save_boot ;;
     boot-after) root=$2; [ -d "$root/boot" ] || die "no system in $root"; each_esp new_boot ;;
-    *) sed -n '5,18s/^# *//p' "$0"; exit 2 ;;
+    *) sed -n '5,19s/^# *//p' "$0"; exit 2 ;;
 esac

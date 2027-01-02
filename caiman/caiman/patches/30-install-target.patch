@@ -3,7 +3,7 @@ with its files kept (see install-target.sh), besides Caiman's own way of
 partitioning a disk. Also: a disk such as c1t1d1 no longer stops it.
 diff -ru a/usr/src/lib/liborchestrator/orchestrator_api.h b/usr/src/lib/liborchestrator/orchestrator_api.h
 --- a/usr/src/lib/liborchestrator/orchestrator_api.h	2027-01-02 09:45:14.729418525 +0000
-+++ b/usr/src/lib/liborchestrator/orchestrator_api.h	2027-01-02 09:45:39.763776257 +0000
++++ b/usr/src/lib/liborchestrator/orchestrator_api.h	2027-01-02 09:59:22.519115090 +0000
 @@ -340,6 +340,13 @@
  #define	OM_ATTR_USER_PASSWORD		"user_password"
  #define	OM_ATTR_LOCALES_LIST		"locales_list"
@@ -20,7 +20,7 @@ diff -ru a/usr/src/lib/liborchestrator/orchestrator_api.h b/usr/src/lib/liborche
  #define	OM_ATTR_DUMP_SIZE		"dump_size"
 diff -ru a/usr/src/lib/liborchestrator/perform_slim_install.c b/usr/src/lib/liborchestrator/perform_slim_install.c
 --- a/usr/src/lib/liborchestrator/perform_slim_install.c	2027-01-02 09:45:14.729759938 +0000
-+++ b/usr/src/lib/liborchestrator/perform_slim_install.c	2027-01-02 09:45:39.765728987 +0000
++++ b/usr/src/lib/liborchestrator/perform_slim_install.c	2027-01-02 09:59:22.522304997 +0000
 @@ -106,6 +106,18 @@
  static om_callback_t	om_cb;
  static char		zfs_device[MAXDEVSIZE];
@@ -306,7 +306,7 @@ diff -ru a/usr/src/lib/liborchestrator/perform_slim_install.c b/usr/src/lib/libo
   * Inform GUI of error condition through callback
   */
  static	void
-@@ -2012,6 +2202,12 @@
+@@ -2012,6 +2202,14 @@
  {
  	om_callback_info_t cb_data;
  
@@ -314,12 +314,14 @@ diff -ru a/usr/src/lib/liborchestrator/perform_slim_install.c b/usr/src/lib/libo
 +		pool_taken = B_FALSE;
 +		(void) chdir("/");
 +		(void) install_target("undo", NULL, 0);
++	} else if (target_slice[0] != '\0') {
++		(void) install_target("boot-undo", NULL, 0);
 +	}
 +
  	cb_data.num_milestones = 3;
  	cb_data.curr_milestone = -1; /* signals error to GUI */
  	cb_data.callback_type = OM_INSTALL_TYPE;
-@@ -2212,7 +2408,7 @@
+@@ -2212,7 +2410,7 @@
  	    "%s -B '%s' -R '%s' -n '%s' -l '%s' -p '%s' "
  	    "-G '%d' -U '%d'",
  	    tool, target, fixed_rpasswd, fixed_uname, lname,
@@ -328,7 +330,7 @@ diff -ru a/usr/src/lib/liborchestrator/perform_slim_install.c b/usr/src/lib/libo
  
  	free(fixed_rpasswd);
  	free(fixed_uname);
-@@ -2264,7 +2460,9 @@
+@@ -2264,7 +2462,9 @@
  		return (OM_FAILURE);
  	}
  
@@ -341,7 +343,7 @@ diff -ru a/usr/src/lib/liborchestrator/perform_slim_install.c b/usr/src/lib/libo
  	} else {
 diff -ru a/usr/src/lib/libti/ti_zfm.c b/usr/src/lib/libti/ti_zfm.c
 --- a/usr/src/lib/libti/ti_zfm.c	2027-01-02 09:45:14.734764664 +0000
-+++ b/usr/src/lib/libti/ti_zfm.c	2027-01-02 09:45:39.763998061 +0000
++++ b/usr/src/lib/libti/ti_zfm.c	2027-01-02 09:59:22.519277491 +0000
 @@ -416,7 +416,9 @@
  	    "zfs: ZFS pool <%s> will be created on slice <%s>\n",
  	    zfs_pool_name, zfs_device);
