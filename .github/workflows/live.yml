@@ -46,6 +46,9 @@ jobs:
           run: |
             SUNPORT_CACHE=1 SUNPORT_OURS=../ours bash sunport/run-ci.sh $(cat packages/build-list.txt) opensun-udisks gnome-disk-utility2 caiman opensun-gui-install opensun-doas opensun-live
       - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: packages, path: sunport/cache/, compression-level: 0 }
+      - if: always()
         run: ls -la out; tail -c 60000 out/dc.log; [ -s out/opensun.iso ]
       - if: always()
         uses: actions/upload-artifact@v4

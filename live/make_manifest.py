@@ -39,6 +39,7 @@ if '<post_install_repo_addl_authority>' not in s:
 put('post_install_repo_addl_authority', '<main url="https://moralesresearch.github.io/packages/" authname="opensun-os"/>')
 put('packages', pkgs(['pkg:/' + b for b in BASE] + ['pkg://opensun-os/' + o for o in ours]))
 put('post_install_remove_packages', pkgs(['pkg:/minimal_install', 'pkg:/desktop/opensun-live']))
+s = s.replace('http://pkg.openindiana.org/', 'https://pkg.openindiana.org/')
 s = s.replace('type="dir">jack<', 'type="dir">liveuser<')
 # A test image: the boot test signs in on the serial line.
 s = re.sub(r'<rootpass.*?</rootpass>', '', s, flags=re.S)

@@ -58,6 +58,13 @@ X
 grep '<pkg name' out/opensun.xml | wc -l
 export PATH=/usr/bin:/usr/sbin:/sbin
 say "build"
+for f in /usr/lib/python3*/vendor-packages/pkg/catalog.py; do "$PY" live/pkg_signature.py $f || die "pkg's signature check"; done
+# While OpenIndiana publishes, the parts of its package list can be of
+# different ages for some minutes.
+for i in 1 2 3 4 5 6; do
+    rm -rf $W/try; pkg image-create -F -p openindiana.org=https://pkg.openindiana.org/hipster $W/try && break
+    [ $i != 6 ] || die "OpenIndiana's package list"; sleep 300
+done; rm -rf $W/try
 distro_const build out/opensun.xml > out/dc.log 2>&1; rc=$?; echo "distro_const: $rc"
 tail -60 out/dc.log
 cp /rpool/dc/logs/* out/ 2>/dev/null; ls -l /rpool/dc /rpool/dc/media /rpool/dc/build_data 2>&1 | head -40; df -h / | tail -1
