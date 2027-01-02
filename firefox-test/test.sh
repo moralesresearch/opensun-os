@@ -12,8 +12,8 @@ pkg install -q build-essential; gcc --version | head -1
 for f in built/firefox-*.tgz; do gzcat $f | (cd / && gtar xf - 2>/dev/null || tar xf -); done
 B=$(ls $P/lib/firefox*/firefox | head -1); say "$B $(du -sh $(dirname $B) | cut -f1)"
 ldd -r $B $(dirname $B)/*.so 2>&1 | grep -E 'not found|not referenced' | awk '{print $NF, $(NF-1)}' | sort | uniq -c | sort -rn | head -30
-key=$(echo $P/lib/firefox/gmp-clearkey/*/libclearkey.so); old=$(elfedit -r -o simple -e dyn:runpath "$key"); echo "= had: $old"
-elfedit -e "dyn:runpath \$ORIGIN/../..${old:+:$old}" "$key"; echo "= elfedit $?"; elfdump -d $key | grep -i path; ldd $key | grep -c 'not found'
+key=$(echo $P/lib/firefox/gmp-clearkey/*/libclearkey.so); old=$(/usr/bin/elfedit -r -o simple -e dyn:runpath "$key"); echo "= had: $old"
+/usr/bin/elfedit -e "dyn:runpath \$ORIGIN/../..${old:+:$old}" "$key"; echo "= elfedit $?"; /usr/bin/elfdump -d $key | grep -i path; ldd $key | grep -c 'not found'
 useradd -m -d $V/eva -s /bin/bash eva; u() { su - eva -c "export PATH=$P/bin:/opt/local/bin:/usr/bin DISPLAY=:7 HOME=$V/eva; $1"; }
 coreadm -g /var/tmp/fx/core.%f.%p -e global -d process; coreadm | tail -3
 u "firefox --version"; say "version: $?"
