@@ -37,8 +37,8 @@ u "firefox --no-remote --profile $V/eva/p http://127.0.0.1:8077/page.html" > out
 sleep 75; python3.13 sunport/xwd2png.py $V/fb/Xvfb_screen0 out/firefox-page.png
 ps -u eva -o pid,vsz,rss,args | cut -c1-160
 grep tell out/server.log | head -3; grep -q 'tell?loop.*storage' out/server.log && say "ok: the page ran" || say "NOT OK: the page"
-w=$(DISPLAY=:7 xdotool search --onlyvisible --class firefox | tail -1); DISPLAY=:7 xdotool key --window $w ctrl+l; sleep 1; DISPLAY=:7 xdotool type 'https://example.com'; DISPLAY=:7 xdotool key Return; sleep 20
+w=$(DISPLAY=:7 xdotool search --onlyvisible --class firefox | tail -1); DISPLAY=:7 xdotool key ctrl+l; sleep 1; DISPLAY=:7 xdotool type 'https://example.com'; DISPLAY=:7 xdotool key Return; sleep 20
 python3.13 sunport/xwd2png.py $V/fb/Xvfb_screen0 out/firefox-https.png
 pkill -u eva -TERM -f firefox; sleep 8; pgrep -u eva -fl firefox && say "NOT OK: it does not stop"; tail -40 out/firefox.log
-for c in $V/core.*; do [ -f $c ] && { echo "--- $c"; pargs $c | head -8; pstack $c | c++filt | cut -c1-220 > out/$(basename $c).log; head -60 out/$(basename $c).log
-    mdb -e '::status; $r' $c 2>&1 | head -40; }; done; kill $S $X
+for c in $V/core.*; do [ -f $c ] && { echo "--- $c"; pargs $c | head -8; pstack $c | cut -c1-400 > out/$(basename $c).log
+    mdb -e '::status; ::stack; $<rip::dis; ::walk thread | ::findstack' $c 2>&1 | head -40; }; done; kill $S $X
