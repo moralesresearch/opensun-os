@@ -24,7 +24,7 @@ caiman() {  # what Caiman does next
     zfs create -o canmount=noauto -o mountpoint=/ $P/ROOT/openindiana; zfs set mountpoint=/a $P/ROOT/openindiana; zfs mount $P/ROOT/openindiana
     [ -z "$1" ] || zfs create -o canmount=noauto -o mountpoint=/export/home/$1 $P/export/home/$1
     for f in export export/home ${1:+export/home/$1}; do zfs set mountpoint=/a/$f $P/$f; zfs mount $P/$f; done
-    mkdir -p /a/boot /a/etc; zfs create -V 64m $P/swap; swap -a /dev/zvol/dsk/$P/swap; $T made
+    mkdir -p /a/boot /a/etc; zfs create -V 64m $P/swap; swap -a /dev/zvol/dsk/$P/swap
     echo new > /a/etc/system; zpool set bootfs=$P/ROOT/openindiana $P
     $T boot-before; cp -r /boot/. /a/boot/; installboot -M -f /a/boot/pmbr /a/boot/gptzfsboot /dev/rdsk/${n}s1; echo "= installboot: $?"; $T boot-after /a
     mount | grep $P; zfs get -H -o value normalization,utf8only $P/ROOT/openindiana; ls -la /a/export/home

@@ -1,0 +1,355 @@
+Installing into a partition that is there already, or into a pool of OpenSun OS 1
+with its files kept (see install-target.sh), besides Caiman's own way of
+partitioning a disk. Also: a disk such as c1t1d1 no longer stops it.
+diff -ru a/usr/src/lib/liborchestrator/orchestrator_api.h b/usr/src/lib/liborchestrator/orchestrator_api.h
+--- a/usr/src/lib/liborchestrator/orchestrator_api.h	2027-01-02 09:45:14.729418525 +0000
++++ b/usr/src/lib/liborchestrator/orchestrator_api.h	2027-01-02 09:45:39.763776257 +0000
+@@ -340,6 +340,13 @@
+ #define	OM_ATTR_USER_PASSWORD		"user_password"
+ #define	OM_ATTR_LOCALES_LIST		"locales_list"
+ #define	OM_ATTR_TRANSFER		"transfer_params"
++/*
++ * In place of partitioning the disk that OM_ATTR_DISK_NAME names:
++ * a partition of it ("c1t0d0s3") that gets the new pool, or the ID of a pool
++ * of OpenSun OS 1 that the system goes into, whose files stay.
++ */
++#define	OM_ATTR_TARGET_SLICE		"target_slice"
++#define	OM_ATTR_TARGET_POOL		"target_pool"
+ #define	OM_ATTR_INSTALL_TEST		"install_test"
+ #define	OM_ATTR_SWAP_SIZE		"swap_size"
+ #define	OM_ATTR_DUMP_SIZE		"dump_size"
+diff -ru a/usr/src/lib/liborchestrator/perform_slim_install.c b/usr/src/lib/liborchestrator/perform_slim_install.c
+--- a/usr/src/lib/liborchestrator/perform_slim_install.c	2027-01-02 09:45:14.729759938 +0000
++++ b/usr/src/lib/liborchestrator/perform_slim_install.c	2027-01-02 09:45:39.765728987 +0000
+@@ -106,6 +106,18 @@
+ static om_callback_t	om_cb;
+ static char		zfs_device[MAXDEVSIZE];
+ static char		swap_device[MAXDEVSIZE];
++
++/*
++ * Where to install instead of partitioning the disk: see
++ * OM_ATTR_TARGET_SLICE and OM_ATTR_TARGET_POOL.
++ */
++static char		target_slice[MAXDEVSIZE];
++static char		target_pool[32];
++/* the pool is in our hands and has to be given back if anything fails */
++static boolean_t	pool_taken = B_FALSE;
++/* the user's folder was in that pool, and stays as it is */
++static boolean_t	user_home_kept = B_FALSE;
++static uid_t		user_uid = ICT_USER_UID;
+ static char		*zfs_fs_names[ZFS_FS_NUM] = {"/"};
+ static char		zfs_shared_user_login[MAXPATHLEN] = "";
+ static char		*zfs_shared_fs_names[ZFS_SHARED_FS_NUM] =
+@@ -121,6 +133,9 @@
+ static void	remove_component(char *path);
+ static int	trav_link(char **path);
+ static void	notify_error_status(int status);
++static int	set_prepared_target(nvlist_t *uchoices);
++static int	install_target(const char *args, char *answer, size_t len);
++static int	take_target_pool(void);
+ static void	notify_install_complete();
+ static int	call_transfer_module(
+     nvlist_t		**transfer_attr,
+@@ -299,6 +314,11 @@
+ 		return (OM_FAILURE);
+ 	}
+ 
++	if (set_prepared_target(uchoices) != OM_SUCCESS) {
++		om_set_error(OM_BAD_INSTALL_TARGET);
++		return (OM_FAILURE);
++	}
++
+ 	/*
+ 	 * For initial install, set up the following things.
+ 	 * 1. Timezone
+@@ -483,7 +503,8 @@
+ 	/*
+ 	 * Set fdisk configuration attributes
+ 	 */
+-	if (om_set_fdisk_target_attrs(target_attrs, name) != 0) {
++	if (target_slice[0] == '\0' && target_pool[0] == '\0' &&
++	    om_set_fdisk_target_attrs(target_attrs, name) != 0) {
+ 		om_log_print("Couldn't set fdisk attributes.\n");
+ 		nvlist_free(target_attrs);
+ 		return (OM_FAILURE);
+@@ -1159,6 +1180,30 @@
+ 		goto ti_error;
+ 	}
+ 
++	if (target_slice[0] != '\0' || target_pool[0] != '\0') {
++		cb_data.num_milestones = 3;
++		cb_data.callback_type = OM_INSTALL_TYPE;
++		cb_data.curr_milestone = OM_TARGET_INSTANTIATION;
++		cb_data.percentage_done = 40;
++		om_cb(&cb_data, app_data);
++
++		create_swap_slice = B_FALSE;
++		(void) snprintf(swap_device, sizeof (swap_device),
++		    "/dev/zvol/dsk/" ROOTPOOL_NAME "/" TI_ZFS_VOL_NAME_SWAP);
++
++		if (target_pool[0] != '\0') {
++			if (take_target_pool() != OM_SUCCESS) {
++				om_set_error(OM_CANT_CREATE_ZPOOL);
++				status = -1;
++				goto ti_error;
++			}
++			goto have_pool;
++		}
++		disk_name = target_slice;
++		install_slice_id = 0;
++		goto make_pool;
++	}
++
+ 	/*
+ 	 * get target device information
+ 	 */
+@@ -1232,6 +1277,7 @@
+ 	cb_data.percentage_done = 40;
+ 	om_cb(&cb_data, app_data);
+ 
++make_pool:
+ 	/*
+ 	 * Create ZFS root pool.
+ 	 */
+@@ -1264,6 +1310,7 @@
+ 		goto ti_error;
+ 	}
+ 
++have_pool:
+ 	cb_data.percentage_done = 60;
+ 	om_cb(&cb_data, app_data);
+ 
+@@ -1287,6 +1334,11 @@
+ 		available_disk_space -= recommended_size;
+ 	}
+ 
++	/* No partition was made, so nothing has looked at its size yet. */
++	if (target_slice[0] != '\0' || target_pool[0] != '\0')
++		create_swap_and_dump = available_disk_space >=
++		    MIN_SWAP_SIZE + MIN_DUMP_SIZE;
++
+ 	om_debug_print(OM_DBGLVL_INFO,
+ 	    "Available disk space for swap/dump: %llu MiB\n",
+ 	    available_disk_space);
+@@ -1668,7 +1720,7 @@
+ 	 * just skip dealing with this kind of configuration in the installer.
+ 	 */
+ 
+-	if (!om_is_automated_installation()) {
++	if (!om_is_automated_installation() && !user_home_kept) {
+ 		/* Configure user directory */
+ 		if (ict_configure_user_directory(INSTALLED_ROOT_DIR,
+ 		    tcb_args->lname) != ICT_SUCCESS) {
+@@ -1734,6 +1786,9 @@
+  	 * install-finish script runs fsdik (which can clean up MBR), so we need to
+ 	 * run bootadm install-bootloader after it 
+ 	 */
++	if (target_slice[0] != '\0' || target_pool[0] != '\0')
++		(void) install_target("boot-before", NULL, 0);
++
+ 	if (ict_installboot(tcb_args->target, ROOTPOOL_NAME) 
+ 	    != ICT_SUCCESS) {
+ 		om_log_print("installboot failed\n%s\n",
+@@ -1741,6 +1796,11 @@
+ 		status = -1;
+ 	}
+ 
++	if ((target_slice[0] != '\0' || target_pool[0] != '\0') &&
++	    install_target("boot-after " INSTALLED_ROOT_DIR, NULL, 0) !=
++	    OM_SUCCESS)
++		status = -1;
++
+ 	/*
+ 	 * mark ZFS root pool 'ready' - it was successfully populated
+ 	 * and contains valid Solaris instance
+@@ -1770,6 +1830,11 @@
+ 	    transfer_mode) != OM_SUCCESS)
+ 		status = -1;
+ 
++	/* From here on the pool is the new system's. */
++	if (status == 0 && pool_taken &&
++	    install_target("done", NULL, 0) == OM_SUCCESS)
++		pool_taken = B_FALSE;
++
+ 	/*
+ 	 * Notify the caller that install is completed
+ 	 */
+@@ -2005,6 +2070,131 @@
+ }
+ 
+ /*
++ * set_prepared_target
++ * Reads the partition or the pool to install into, if the caller names one.
++ * Both end up in commands, so only what such names are made of is accepted.
++ */
++static int
++set_prepared_target(nvlist_t *uchoices)
++{
++	char	*s;
++
++	target_slice[0] = target_pool[0] = '\0';
++	user_home_kept = B_FALSE;
++	user_uid = ICT_USER_UID;
++
++	if (nvlist_lookup_string(uchoices, OM_ATTR_TARGET_SLICE, &s) == 0) {
++		char	*p = strrchr(s, 's');
++
++		if (s[0] != 'c' || p == NULL || !isdigit(p[1]) ||
++		    p[2] != '\0' || s[strspn(s,
++		    "abcdefghijklmnopqrstuvwxyzABCDEF0123456789")] != '\0' ||
++		    strlcpy(target_slice, s, sizeof (target_slice)) >=
++		    sizeof (target_slice)) {
++			target_slice[0] = '\0';
++			om_log_print("Not a partition: %s\n", s);
++			return (OM_FAILURE);
++		}
++		om_log_print("Installing into the partition %s\n", s);
++	} else if (nvlist_lookup_string(uchoices, OM_ATTR_TARGET_POOL,
++	    &s) == 0) {
++		if (s[0] == '\0' || s[strspn(s, "0123456789")] != '\0' ||
++		    strlcpy(target_pool, s, sizeof (target_pool)) >=
++		    sizeof (target_pool)) {
++			target_pool[0] = '\0';
++			om_log_print("Not the ID of a pool: %s\n", s);
++			return (OM_FAILURE);
++		}
++		om_log_print("Installing into the pool %s\n", s);
++	}
++	return (OM_SUCCESS);
++}
++
++/*
++ * install_target
++ * Runs the script of that name, whose notes go to the log. ANSWER, if given,
++ * gets its first line.
++ */
++static int
++install_target(const char *args, char *answer, size_t len)
++{
++	char	cmd[MAXPATHLEN], line[512];
++	FILE	*p;
++	int	ret, n = 0;
++
++	(void) snprintf(cmd, sizeof (cmd), CAIMAN_LIB "/install-target %s 2>&1",
++	    args);
++	om_log_print("%s\n", cmd);
++	if (answer != NULL)
++		answer[0] = '\0';
++	if ((p = popen(cmd, "r")) == NULL) {
++		om_log_print("Couldn't start it\n");
++		return (OM_FAILURE);
++	}
++	while (fgets(line, sizeof (line), p) != NULL) {
++		om_log_print("%s", line);
++		if (answer != NULL && n == 0 &&
++		    strncmp(line, "home ", 5) == 0) {
++			(void) strlcpy(answer, line, len);
++			n++;
++		}
++	}
++	ret = pclose(p);
++	if (ret == -1 || !WIFEXITED(ret) || WEXITSTATUS(ret) != 0) {
++		om_log_print("install-target failed, status %d\n", ret);
++		return (OM_FAILURE);
++	}
++	return (OM_SUCCESS);
++}
++
++/*
++ * take_target_pool
++ * Makes the pool of OpenSun OS 1 our root pool. If the user had a folder in
++ * it, the folder stays as it is and the account gets the number that owns it.
++ */
++static int
++take_target_pool(void)
++{
++	char		args[MAXPATHLEN], answer[128], kind[16];
++	char		*login = "";
++	unsigned int	uid = 0;
++	int		n;
++
++	if (zfs_shared_user_login[0] != '\0')
++		login = strrchr(zfs_shared_user_login, '/') + 1;
++	if (login[strspn(login, "abcdefghijklmnopqrstuvwxyz0123456789_-")] !=
++	    '\0') {
++		om_log_print("Can't look for the folder of %s\n", login);
++		return (OM_FAILURE);
++	}
++	(void) snprintf(args, sizeof (args), "take %s %llu %s", target_pool,
++	    (unsigned long long)om_get_min_size(NULL, NULL), login);
++	if (install_target(args, answer, sizeof (answer)) != OM_SUCCESS)
++		return (OM_FAILURE);
++	pool_taken = B_TRUE;
++
++	n = sscanf(answer, "home %15s %u", kind, &uid);
++	if (n < 1) {
++		om_log_print("install-target gave no answer\n");
++		return (OM_FAILURE);
++	}
++	if (n == 2) {
++		/* a system account's number would give away its rights */
++		if (uid < 100 || uid > MAXUID) {
++			om_log_print("The folder of %s belongs to %u\n", login,
++			    uid);
++			return (OM_FAILURE);
++		}
++		user_home_kept = B_TRUE;
++		user_uid = (uid_t)uid;
++		/* An ordinary folder needs no file system of its own. */
++		if (strcmp(kind, "folder") == 0)
++			l_zfs_shared_fs_num--;
++	}
++	return (OM_SUCCESS);
++}
++
++/*
+  * Inform GUI of error condition through callback
+  */
+ static	void
+@@ -2012,6 +2202,12 @@
+ {
+ 	om_callback_info_t cb_data;
+ 
++	if (pool_taken) {
++		pool_taken = B_FALSE;
++		(void) chdir("/");
++		(void) install_target("undo", NULL, 0);
++	}
++
+ 	cb_data.num_milestones = 3;
+ 	cb_data.curr_milestone = -1; /* signals error to GUI */
+ 	cb_data.callback_type = OM_INSTALL_TYPE;
+@@ -2212,7 +2408,7 @@
+ 	    "%s -B '%s' -R '%s' -n '%s' -l '%s' -p '%s' "
+ 	    "-G '%d' -U '%d'",
+ 	    tool, target, fixed_rpasswd, fixed_uname, lname,
+-	    fixed_upasswd, ICT_USER_GID, ICT_USER_UID);
++	    fixed_upasswd, ICT_USER_GID, (int)user_uid);
+ 
+ 	free(fixed_rpasswd);
+ 	free(fixed_uname);
+@@ -2264,7 +2460,9 @@
+ 		return (OM_FAILURE);
+ 	}
+ 
+-	if (whole_disk != 0) {
++	if (target_slice[0] != '\0') {
++		(void) strlcpy(zfs_device, target_slice, sizeof (zfs_device));
++	} else if (whole_disk != 0) {
+ 		om_log_print("EFI boot requires whole disk layout, slice %d could not be used . \n", slice_id);
+ 		snprintf(zfs_device, sizeof (zfs_device), "%s", disk_name);
+ 	} else {
+diff -ru a/usr/src/lib/libti/ti_zfm.c b/usr/src/lib/libti/ti_zfm.c
+--- a/usr/src/lib/libti/ti_zfm.c	2027-01-02 09:45:14.734764664 +0000
++++ b/usr/src/lib/libti/ti_zfm.c	2027-01-02 09:45:39.763998061 +0000
+@@ -416,7 +416,9 @@
+ 	    "zfs: ZFS pool <%s> will be created on slice <%s>\n",
+ 	    zfs_pool_name, zfs_device);
+ 
+-	if (strlen(strstr(zfs_device, "d0")) == 2) {
++	/* a whole disk: no slice after its "d" */
++	if (strchr(strrchr(zfs_device, 'd') != NULL ?
++	    strrchr(zfs_device, 'd') : zfs_device, 's') == NULL) {
+ 		(void) snprintf(cmd, sizeof (cmd),
+ 		    "/usr/sbin/zpool create -f -B %s %s",
+ 		    zfs_pool_name, zfs_device);

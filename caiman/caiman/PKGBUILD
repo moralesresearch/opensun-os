@@ -28,7 +28,7 @@ source=("slim_source-$_commit.tar.gz::https://codeload.github.com/OpenIndiana/sl
         "$_raw/lib/libbe/common/libbe.h" "$_raw/lib/libima/common/ima.h"
         "$_raw/lib/libinstzones/hdrs/instzones_api.h" "$_raw/head/libzonecfg.h"
         "$_raw/lib/libbrand/common/libbrand.h" "$_raw/lib/libuutil/common/libuutil.h"
-        'libc_crypt.py')
+        'libc_crypt.py' 'install-target.sh')
 sha256sums=('707ed5b4a912c69654456875d47e0d9782323471ce91c610706f802169cbe1a4'
             '4040c70a6aa405d46154fad314a1875c242a1757fa84e5907bac598afd24bdc1'
             'c0d426cde117259cc6e080fa2a019ce74eef1f7ba413302c13bb4cd557da700f'
@@ -36,7 +36,7 @@ sha256sums=('707ed5b4a912c69654456875d47e0d9782323471ce91c610706f802169cbe1a4'
             'b2a9d01378432b8898aed1d642f941461d51a684af98cad574aef706c011f31a'
             '4bc187f7f0259131201cb7a1a7b35af41c70eb67921ab92582904a6fb0fe41bb'
             '2fd29bc7996c1f751f32c1fd2f267edcbdfd27c619c3e516b946ffcb24ae2e84'
-            'SKIP')
+            'SKIP' 'SKIP')
 _lib=/usr/lib/caiman
 
 prepare() {
@@ -95,7 +95,7 @@ _py() {   # _py NAME LIBRARIES... : a Python module from build/py-NAME/*.o
 _cc() {   # _cc NAME FILES... : compile into build/NAME
     local n=$1 f; shift; mkdir -p build/$n
     for f; do
-        gcc $CPPFLAGS $CFLAGS -std=gnu99 -fPIC -pthread -Di386 -D_REENTRANT -w \
+        gcc $CPPFLAGS $CFLAGS -std=gnu99 -fPIC -pthread -Di386 -D_REENTRANT -DCAIMAN_LIB="\"$_lib\"" -w \
             -Werror=implicit-function-declaration -Werror=int-conversion \
             -I$(dirname $f) -Ilib/liblogsvc -Ilib/libtd -Ilib/libti -Ilib/libict -Ilib/libtransfer -Ilib/liborchestrator \
             $_inc -idirafter ../../../gate -c $f -o build/$n/$(basename $f .c).o || _bad=1
@@ -141,6 +141,7 @@ package() {
     local d="$pkgdir$_lib" t
     install -d "$d/osol_install"
     cp -P build/*.so* build/{listcd,listusb,ict_test,test_td,test_ti} "$d/"
+    install -m755 ../../../install-target.sh "$d/install-target"
     install -m755 cmd/slim-install/finish/{install-finish,mkmenu} "$d/"
     install -m644 lib/libtransfer/transfermod.h lib/libti/ti_api.h "$d/"
     install -Dm644 -t "$pkgdir/usr/include/caiman" lib/liborchestrator/orchestrator_api.h

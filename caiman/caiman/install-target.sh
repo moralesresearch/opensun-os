@@ -11,7 +11,6 @@
 #   take ID MIB [LOGIN]   imports pool ID as "rpool" and makes room in it for
 #                      the new system, if MIB are free. Says whose files LOGIN
 #                      gets: "home new", "home dataset UID" or "home folder UID"
-#   made               the swap and dump volumes are there now
 #   undo               puts the pool back as it was
 #   done               the system is installed
 #   boot-before        before the boot loader goes on the disk
@@ -110,7 +109,8 @@ restore() {
     nawk -v p=$pool '$3 == "zfs" && ($1 == p || index($1, p "/") == 1) { print $2 }' /etc/mnttab | sort -r |
         while read dir; do try umount -f "$dir"; done
     for v in swap dump; do
-        [ "$(get $ours $pool/$v)" = 1 ] || continue
+        # With the mark there, the old system's own are inside opensun-1.
+        [ "$(get $ours $pool/opensun-1)" = 1 ] && has $pool/$v || continue
         [ $v != swap ] || swap -d /dev/zvol/dsk/$pool/swap 2>/dev/null
         [ $v != dump ] || dumpadm -d none >/dev/null 2>&1
         must zfs destroy $pool/$v
@@ -121,6 +121,10 @@ restore() {
             [ "$(zfs get -H -o source $ours $pool/ROOT)" = local ] || die "$pool/ROOT is not the installer's"
             must zfs destroy -r -f $pool/ROOT
         fi
+        for v in swap dump; do
+            ! has $pool/opensun-1/$v || must zfs rename $pool/opensun-1/$v $pool/$v
+        done
+        must zfs inherit $ours $pool/opensun-1
         must zfs rename $pool/opensun-1 $pool/ROOT
     fi
     if has $pool/export/home; then
@@ -160,6 +164,10 @@ take() {
     must zfs set $was="$name $b" $pool
     [ $free -ge $need ] || die "$free MiB are free, $need are needed"
     must zfs rename $pool/ROOT $pool/opensun-1
+    for v in swap dump; do
+        ! has $pool/$v || must zfs rename $pool/$v $pool/opensun-1/$v
+    done
+    must zfs set $ours=1 $pool/opensun-1
     zfs list -H -r -t filesystem -o name $pool/opensun-1 | while read fs; do
         [ "$(get canmount "$fs")" != on ] || [ "$(get mountpoint "$fs")" = none ] || must zfs set canmount=noauto "$fs"
     done || exit 1
@@ -220,15 +228,8 @@ undo() {
     log "the pool $name is as it was"
 }
 
-# Marks the swap and dump volumes as made by the installer
-made() {
-    for x in $pool/swap $pool/dump; do
-        ! has $x || must zfs set $ours=1 $x
-    done
-}
-
 finish() {
-    for x in $pool $pool/ROOT $pool/export $pool/swap $pool/dump; do
+    for x in $pool $pool/ROOT $pool/export $pool/opensun-1; do
         has $x || continue
         zfs inherit $was $x
         zfs inherit $ours $x
@@ -321,10 +322,9 @@ case $1 in
         found | nawk -v id="$2" '$1 == id { print $2 }' > "$state.name"
         [ -s "$state.name" ] || die "there is no pool $2"
         take "$2" "$3" "$4" ;;
-    made) made ;;
     undo) undo ;;
     done) finish ;;
     boot-before) : > "$state.boot"; each_esp save_boot ;;
     boot-after) root=$2; [ -d "$root/boot" ] || die "no system in $root"; each_esp new_boot ;;
-    *) sed -n '5,19s/^# *//p' "$0"; exit 2 ;;
+    *) sed -n '5,18s/^# *//p' "$0"; exit 2 ;;
 esac
