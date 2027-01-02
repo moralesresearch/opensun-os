@@ -41,8 +41,7 @@ w=$(DISPLAY=:7 xdotool search --onlyvisible --class firefox | tail -1); DISPLAY=
 python3.13 sunport/xwd2png.py $V/fb/Xvfb_screen0 out/firefox-https.png
 pkill -u eva -TERM -f firefox; sleep 8; pgrep -u eva -fl firefox && say "NOT OK: it does not stop"; tail -40 out/firefox.log
 for c in $V/core.*; do [ -f $c ] && { echo "--- $c"; pargs $c | head -8; pstack $c | cut -c1-400 > out/$(basename $c).log
-    L=$(dirname $B)/libxul.so; F=_ZL23CreateFunctionPrototypeP9JSContext10JSProtoKey
-    nm -x $L 2>/dev/null | grep "$F"
-    printf '%s::dis\nfffffc7fffdf5b80::print ucontext_t uc_mcontext.gregs\n' "$F" | mdb $c 2>&1 | head -90
-    T=$(printf '%s::dis\n' "$F" | mdb $c 2>/dev/null | grep "+0x7e:" ); echo "call: $T"
-    t=$(echo "$T" | sed 's/.*<\(.*\)>.*/\1/'); printf '%s::dis\n' "$t" | mdb $c 2>&1 | head -60; }; done; kill $S $X
+    u=$(pstack $c | sed -n 's/.*call_user_handler (b, [0-9a-f]*, \([0-9a-f]*\)).*/\1/p' | head -1); echo "context $u"
+    printf '%s::print ucontext_t uc_mcontext.gregs | =K\n%s+40,1c/nap\n' $u $u | mdb $c 2>&1 | head -60
+    F=_ZN2js20NewFunctionWithProtoEP9JSContextPFbS1_jPN2JS5ValueEEjNS_13FunctionFlagsENS2_6HandleIP8JSObjectEENS8_IP6JSAtomEESB_NS_2gc9AllocKindENS_13NewObjectKindE
+    printf '%s::dis\n' $F | mdb $c 2>&1 | sed "s/libxul.so.$F//" | cut -c1-200; }; done; kill $S $X
