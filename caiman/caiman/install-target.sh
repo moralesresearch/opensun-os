@@ -93,7 +93,7 @@ list() {
             }
             zpool export -f $t
         fi
-        rmdir "$dir" 2>/dev/null
+        rmdir "$dir"/* "$dir" 2>/dev/null
     done
 }
 
