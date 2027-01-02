@@ -23,7 +23,7 @@ def own_bus_only_in_opt(self):
     for end in ('.p5m', '.dep'):
         lines = open(self.base + end).read().splitlines(1)
         with open(self.base + end, 'w') as f:
-            f.writelines(l for l in lines if not re.search(r'\bpath=(?!opt/)', l) and not re.match(r'(user|group) ', l))
+            f.writelines(l for l in lines if not re.search(r'\bpath=(?!opt/)', l))
 
 
 def only_ours(self, known):
