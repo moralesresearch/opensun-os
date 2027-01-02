@@ -876,15 +876,26 @@ format (Dev *d, const char *type, GVariant *options, GError **error)
 			goto out;
 		ok = run (error, NULL, SBIN "zpool", "create", "-O", "compression=on", label, blk, NULL);
 	} else if (strcmp (type, "vfat") == 0) {
-		GString *o = g_string_new (d->part == NULL ? "nofdisk" : "");
+		/* mkfs can look up a partition in a GPT only. Else it is told where
+		 * on the disk to go, which it also notes in the file system. */
+		gboolean gpt = d->part != NULL && *d->drive->table->type == 'g';
+		guint64 start = d->offset / d->drive->lbs, sectors = d->size / d->drive->lbs;
+		char *disk = g_strconcat ("/dev/rdsk/", d->drive->name, "p0", NULL);
+		GString *o = g_string_new (NULL);
 		const char *fat = d->size < 512 * (guint64) MIB ? d->size < 16 * MIB ? "12" : "16" : "32";
 		char name[12];
 
+		if (!gpt)
+			g_string_append_printf (o, "nofdisk,size=%" G_GUINT64_FORMAT ",hidden=%" G_GUINT64_FORMAT ",", sectors, start);
 		/* mkfs takes eleven characters, and a comma ends an option */
 		g_strlcpy (name, label, sizeof name);
 		g_strcanon (name, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 -_", '_');
-		g_string_append_printf (o, "%sfat=%s%s%s", o->len > 0 ? "," : "", fat, *name != '\0' ? ",b=" : "", name);
-		ok = change_table (d, clear, d, error) && run (error, "y\n", SBIN "mkfs", "-F", "pcfs", "-o", o->str, raw, NULL);
+		g_string_append_printf (o, "fat=%s%s%s", fat, *name != '\0' ? ",b=" : "", name);
+		if (!gpt && MAX (start, sectors) > G_MAXINT)
+			FAIL (UDISKS_ERROR_NOT_SUPPORTED, "illumos can't make a FAT file system this large: use a GUID partition table");
+		else
+			ok = change_table (d, clear, d, error) && run (error, "y\n", SBIN "mkfs", "-F", "pcfs", "-o", o->str, gpt ? raw : disk, NULL);
+		g_free (disk);
 		g_string_free (o, TRUE);
 	} else if (strcmp (type, "ufs") == 0) {
 		char *sectors = g_strdup_printf ("%" G_GUINT64_FORMAT, d->size / 512);
