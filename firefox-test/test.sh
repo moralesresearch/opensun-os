@@ -17,33 +17,6 @@ coreadm -g /var/tmp/fx/core.%f.%p -e global -d process; coreadm | tail -3
 u "firefox --version"; say "version: $?"
 if [ -f firefox-test/low.c ]; then
     gcc -m64 -shared -fPIC -O2 -Wall -Ifirefox-test -o $V/low.so firefox-test/low.c && chmod 755 $V/low.so; LOW="LD_PRELOAD_64=$V/low.so "
-    gcc -m64 -Wall -Ifirefox-test -o $V/lowtest firefox-test/lowtest.c && ptime $V/lowtest
 fi
-Xvfb :7 -screen 0 1280x900x24 -fbdir $V/fb > out/xvfb.log 2>&1 & X=$!
-sleep 4
-cat > $V/page.html <<'H'
-<!doctype html><meta charset=utf-8><title>waiting</title><h1>OpenSun OS</h1><canvas id=c width=300 height=80></canvas><p id=p>no script</p><script>
-let r = [];
-const wasm = new Uint8Array([0,97,115,109,1,0,0,0,1,7,1,96,2,127,127,1,127,3,2,1,0,7,7,1,3,97,100,100,0,0,10,9,1,7,0,32,0,32,1,106,11]);
-(async () => {
-  let n = 0; for (let i = 0; i < 2e8; i++) n = (n + i) | 0; r.push('loop ' + n);
-  r.push('wasm ' + (await WebAssembly.instantiate(wasm)).instance.exports.add(40, 2));
-  let g = c.getContext('2d'); g.fillStyle = 'purple'; g.fillRect(0, 0, 300, 80); r.push('canvas ' + g.getImageData(1, 1, 1, 1).data);
-  let w = new Worker(URL.createObjectURL(new Blob(['postMessage("worker ok")']))); r.push(await new Promise(f => w.onmessage = e => f(e.data)));
-  let a = new AudioContext(); r.push('audio ' + a.state); let o = new OfflineAudioContext(1, 100, 44100); r.push('offline audio ' + (await o.startRendering()).length);
-  await new Promise(f => { let q = indexedDB.open('x'); q.onsuccess = f; q.onerror = f }); r.push('storage');
-  let x = await fetch('/tell?' + encodeURIComponent(r.join('; '))); p.textContent = r.join('; ');
-})().catch(e => fetch('/tell?' + encodeURIComponent('ERROR ' + e + ' after ' + r.join('; '))));
-</script>
-H
-(cd $V && python3.13 -m http.server 8077 --bind 127.0.0.1) > out/server.log 2>&1 & S=$!
-u "${LOW}firefox --no-remote --profile $V/eva/p http://127.0.0.1:8077/page.html" > out/firefox.log 2>&1 &
-(mkdir -p $V/eva/p; chown eva $V/eva/p)
-sleep 75; python3.13 sunport/xwd2png.py $V/fb/Xvfb_screen0 out/firefox-page.png
-ps -u eva -o pid,vsz,rss,args | cut -c1-160
-grep tell out/server.log | head -3; grep -q 'tell?loop.*storage' out/server.log && say "ok: the page ran" || say "NOT OK: the page"
-w=$(DISPLAY=:7 xdotool search --onlyvisible --class firefox | tail -1); DISPLAY=:7 xdotool key ctrl+l; sleep 1; DISPLAY=:7 xdotool type 'https://example.com'; DISPLAY=:7 xdotool key Return; sleep 20
-python3.13 sunport/xwd2png.py $V/fb/Xvfb_screen0 out/firefox-https.png
-pkill -TERM -u eva -f firefox; sleep 8; pgrep -u eva -fl firefox && say "NOT OK: it does not stop"; tail -40 out/firefox.log
-for c in $V/core.*; do [ -f $c ] && { echo "--- $c"; pargs $c | head -8; pstack $c | cut -c1-400 > out/$(basename $c).log
-    head -45 out/$(basename $c).log | cut -c1-230; }; done; kill $S $X
+[ -z "$LOW" ] || { mv $B $B-bin; printf '#!/bin/sh\n%sexec %s-bin "$@"\n' "$LOW" "$B" > $B; chmod 755 $B; chmod 755 $V; }
+bash firefox-test/start.sh out sunport/xwd2png.py; say "start.sh: $?"
