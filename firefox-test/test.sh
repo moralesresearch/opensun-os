@@ -41,4 +41,8 @@ w=$(DISPLAY=:7 xdotool search --onlyvisible --class firefox | tail -1); DISPLAY=
 python3.13 sunport/xwd2png.py $V/fb/Xvfb_screen0 out/firefox-https.png
 pkill -u eva -TERM -f firefox; sleep 8; pgrep -u eva -fl firefox && say "NOT OK: it does not stop"; tail -40 out/firefox.log
 for c in $V/core.*; do [ -f $c ] && { echo "--- $c"; pargs $c | head -8; pstack $c | cut -c1-400 > out/$(basename $c).log
-    mdb -e '::status; ::stack; $<rip::dis; ::walk thread | ::findstack' $c 2>&1 | head -40; }; done; kill $S $X
+    L=$(dirname $B)/libxul.so; F=_ZL23CreateFunctionPrototypeP9JSContext10JSProtoKey
+    nm -x $L 2>/dev/null | grep "$F"
+    printf '%s::dis\nfffffc7fffdf5b80::print ucontext_t uc_mcontext.gregs\n' "$F" | mdb $c 2>&1 | head -90
+    T=$(printf '%s::dis\n' "$F" | mdb $c 2>/dev/null | grep "+0x7e:" ); echo "call: $T"
+    t=$(echo "$T" | sed 's/.*<\(.*\)>.*/\1/'); printf '%s::dis\n' "$t" | mdb $c 2>&1 | head -60; }; done; kill $S $X
