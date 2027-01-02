@@ -159,6 +159,7 @@ def mbr(d):
     ok('mbr: FAT with a name', get(a, 'Block', 'IdLabel', 'MUSIC') == 'MUSIC')
     print(sh('fdisk', '-W', '-', node(d).replace('/dsk/', '/rdsk/')))
     use('mbr fat', a)
+    ok('mbr: FAT has a number of its own', get(a, 'Block', 'IdUUID') not in (None, '', '0000-0000'), get(a, 'Block', 'IdUUID'))
     fmt(d, 'empty')
     ok('mbr: erased', get(d, 'PartitionTable', 'Type', tries=2) is None)
     fmt(d, 'vfat', label='WHOLE')

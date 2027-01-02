@@ -177,6 +177,24 @@ starts_system (World *w, Dev *d)
 	return FALSE;
 }
 
+/* Partitions that are there for the machine, not for people's files */
+static gboolean
+is_for_machine (Dev *d)
+{
+	static const char *const types[] = {
+		"c12a7328-f81f-11d2-ba4b-00a0c93ec93b", "21686148-6449-6e6f-744e-656564454649",
+		"6a82cb45-1dd2-11b2-99a6-080020736631", "6a945a3b-1dd2-11b2-99a6-080020736631",
+		"e3c9e316-0b5c-4db8-817d-f92df00215ae",		/* Microsoft reserved */
+		"de94bba4-06d1-4d40-a16a-bfd50179d6ac",		/* Windows recovery */
+		"0xef",
+	};
+
+	for (guint i = 0; d->part != NULL && i < G_N_ELEMENTS (types); i++)
+		if (g_ascii_strcasecmp (d->part->type, types[i]) == 0)
+			return TRUE;
+	return FALSE;
+}
+
 /* Only what people plug in is not part of the system. The kernel's
  * "hotpluggable" says nothing here: disks in the machine have it too. */
 static gboolean
@@ -265,7 +283,7 @@ show_block (UDisksBlock *i, World *w, Dev *d)
 	udisks_block_set_hint_partitionable (i, d->part == NULL && d->pool == NULL && !(d->drive != NULL && d->drive->optical));
 	udisks_block_set_hint_system (i, system);
 	udisks_block_set_hint_auto (i, !system);
-	udisks_block_set_hint_ignore (i, FALSE);
+	udisks_block_set_hint_ignore (i, is_for_machine (d));
 	udisks_block_set_hint_name (i, "");
 	udisks_block_set_hint_icon_name (i, "");
 	udisks_block_set_hint_symbolic_icon_name (i, "");
@@ -815,6 +833,35 @@ clear (Disk *disk, gpointer data, GError **error)
 	return ok;
 }
 
+/* mkfs leaves the serial number of a FAT at 0, and programs tell volumes
+ * apart by it. FAT32 has a second copy of this block. */
+static gboolean
+number_fat (Disk *disk, gpointer data, GError **error)
+{
+	Dev *d = data;
+	guchar *b = g_malloc0 (disk->lbs);
+	guint32 id = g_random_int () | 1;
+	gboolean ok = TRUE;
+
+	for (guint64 block = 0, n = 0; ok && n < 2; n++) {
+		guint64 at = d->offset + block * disk->lbs;
+		guint x;
+
+		ok = pread (disk->fd, b, disk->lbs, at) == (gssize) disk->lbs;
+		x = memcmp (b + 82, "FAT32", 5) == 0 ? 64 : 36;
+		if (!ok || b[510] != 0x55 || b[511] != 0xaa || b[x + 2] != 0x29)
+			break;
+		for (guint i = 0; i < 4; i++)
+			b[x + 3 + i] = id >> (8 * i);
+		ok = pwrite (disk->fd, b, disk->lbs, at) == (gssize) disk->lbs;
+		block = b[50] | b[51] << 8;
+		if (x != 64 || block == 0 || block > 32)
+			break;
+	}
+	g_free (b);
+	return ok || FAIL (UDISKS_ERROR_FAILED, "Error numbering %s: %s", d->id, g_strerror (errno));
+}
+
 static gboolean
 make_table (Disk *disk, gpointer data, GError **error)
 {
@@ -894,7 +941,8 @@ format (Dev *d, const char *type, GVariant *options, GError **error)
 		if (!gpt && MAX (start, sectors) > G_MAXINT)
 			FAIL (UDISKS_ERROR_NOT_SUPPORTED, "illumos can't make a FAT file system this large: use a GUID partition table");
 		else
-			ok = change_table (d, clear, d, error) && run (error, "y\n", SBIN "mkfs", "-F", "pcfs", "-o", o->str, gpt ? raw : disk, NULL);
+			ok = change_table (d, clear, d, error) && run (error, "y\n", SBIN "mkfs", "-F", "pcfs", "-o", o->str, gpt ? raw : disk, NULL) &&
+			    change_table (d, number_fat, d, error);
 		g_free (disk);
 		g_string_free (o, TRUE);
 	} else if (strcmp (type, "ufs") == 0) {

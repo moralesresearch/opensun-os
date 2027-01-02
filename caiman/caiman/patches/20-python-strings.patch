@@ -1,0 +1,101 @@
+Python frees a string's bytes with the object that holds them. Caiman let go of
+that object first and used the bytes after: names then changed under its hands.
+diff -ru a/usr/src/lib/libtarget_pymod/slice.c b/usr/src/lib/libtarget_pymod/slice.c
+--- a/usr/src/lib/libtarget_pymod/slice.c	2027-01-02 09:26:54.029797487 +0000
++++ b/usr/src/lib/libtarget_pymod/slice.c	2027-01-02 09:27:03.475195463 +0000
+@@ -618,11 +618,8 @@
+ 		return (-1);
+ 	}
+ 
+-	tmp = PyUnicode_AsEncodedString(value, "UTF-8", "strict");
+-	if (tmp) {
+-		str = PyBytes_AS_STRING(tmp);
+-		Py_DECREF(tmp);
+-	} else {
++	str = (char *)PyUnicode_AsUTF8(value);
++	if (str == NULL) {
+ 		PyErr_SetString(PyExc_TypeError,
+                             "Can't decode type");
+ 		return (-1);
+@@ -675,11 +672,8 @@
+ 		return (-1);
+ 	}
+ 
+-	tmp = PyUnicode_AsEncodedString(value, "UTF-8", "strict");
+-	if (tmp) {
+-		str = PyBytes_AS_STRING(tmp);
+-		Py_DECREF(tmp);
+-	} else {
++	str = (char *)PyUnicode_AsUTF8(value);
++	if (str == NULL) {
+ 		PyErr_SetString(PyExc_TypeError,
+                             "Can't decode type");
+ 		return (-1);
+diff -ru a/usr/src/lib/libti_pymod/libti.c b/usr/src/lib/libti_pymod/libti.c
+--- a/usr/src/lib/libti_pymod/libti.c	2027-01-02 09:26:54.028273361 +0000
++++ b/usr/src/lib/libti_pymod/libti.c	2027-01-02 09:27:03.447185674 +0000
+@@ -349,7 +349,6 @@
+ add_string_array(nvlist_t *attrs, char *attribute, PyObject *pvalue)
+ {
+ 	char	**val_array;
+-	char	*value;
+ 	Py_ssize_t	len, index;
+ 
+ 
+@@ -375,14 +374,8 @@
+ 	 * to string and put into the array.
+ 	 */
+ 	for (index = 0; index < len; index++) {
+-		PyObject *tmp;
+-		
+-		tmp = PyUnicode_AsEncodedString(PyList_GetItem(pvalue, index), "UTF-8", "strict");
+-		if (tmp) {
+-			value = PyBytes_AS_STRING(tmp);
+-			Py_DECREF(tmp);
+-			val_array[index] = value;
+-		} else {
++		val_array[index] = (char *)PyUnicode_AsUTF8(PyList_GetItem(pvalue, index));
++		if (val_array[index] == NULL) {
+ 			return (B_FALSE);
+ 		}
+ 	}
+@@ -503,7 +496,6 @@
+ {
+ 	PyObject	*pkey = NULL;
+ 	PyObject	*pvalue = NULL;
+-	PyObject	*tmp = NULL;
+ 	Py_ssize_t	pos = 0;
+ 	boolean_t	value;
+ 	struct attr_node	*node_ptr, node;
+@@ -514,11 +506,8 @@
+ 	 */
+ 	while (PyDict_Next(ti_properties, &pos, &pkey, &pvalue)) {
+ 		
+-		tmp = PyUnicode_AsEncodedString(pkey, "UTF-8", "strict");
+-		if (tmp) {
+-			node.attribute = PyBytes_AS_STRING(tmp);
+-			Py_DECREF(tmp);
+-		} else {
++		node.attribute = (char *)PyUnicode_AsUTF8(pkey);
++		if (node.attribute == NULL) {
+ 			return (TI_E_PY_INVALID_ARG);
+ 		}
+ 
+@@ -544,14 +533,9 @@
+ 				/*
+ 				 * Place the string properties into the nvlist
+ 				 */
+-				tmp = PyUnicode_AsEncodedString(pvalue, "UTF-8", "strict");
+-				if (tmp) {
+-					if (nvlist_add_string(attrs, node.attribute,
+-					    PyBytes_AS_STRING(tmp)) != 0) {
+-						return (TI_E_PY_INVALID_ARG);
+-					}
+-					Py_DECREF(tmp);
+-				} else {
++				if (PyUnicode_AsUTF8(pvalue) == NULL ||
++				    nvlist_add_string(attrs, node.attribute,
++				    PyUnicode_AsUTF8(pvalue)) != 0) {
+ 					return (TI_E_PY_INVALID_ARG);
+ 				}
+ 				break;

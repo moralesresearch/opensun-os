@@ -191,9 +191,12 @@ identify (FsId *f, int fd, guint64 offset, guint64 size, const guchar *b, gsize 
 
 			if (label == NULL && x[2] == 0x29 && !is (x + 7, "NO NAME"))
 				label = text (x + 7, 11);
+			/* what illumos's mkfs writes when there is no name */
+			if (g_strcmp0 (label, "NONAME") == 0)
+				*label = '\0';
 			g_free (f->version);
 			f->version = big ? g_strdup ("FAT32") : text (b + 54, 5);
-			return found (f, "filesystem", "vfat", label, g_strdup_printf ("%04X-%04X", get16 (x + 5), get16 (x + 3)));
+			return found (f, "filesystem", "vfat", label, get32 (x + 3) != 0 ? g_strdup_printf ("%04X-%04X", get16 (x + 5), get16 (x + 3)) : NULL);
 		}
 	}
 	if (get16 (b + 1024 + 56) == 0xef53) {

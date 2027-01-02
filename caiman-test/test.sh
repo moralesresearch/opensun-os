@@ -33,3 +33,11 @@ sleep 25; /opt/local/bin/xwd -root -silent > /var/tmp/w.xwd && python3.13 xwd2pn
 mv results/logs/gui-install.txt results/logs/gui-install.log; cat /tmp/install_log 2>/dev/null | head -40
 # What the image is made with loads
 cd /var/tmp && PYTHONPATH=/opt/opensun/lib/caiman python3.13 -W ignore -c 'import osol_install.ti_defs, osol_install.transfer_defs, osol_install.finalizer, osol_install.ManifestServ; print("caiman: image modules load")'
+# ... and makes file systems: names have to come through from Python as they are
+zfs list -H -o name rpool >/dev/null && PYTHONPATH=/opt/opensun/lib/caiman python3.13 -W ignore - <<'PY' && zfs list rpool/dc && echo "caiman: makes file systems"; zfs destroy rpool/dc
+import osol_install.libti as ti
+from osol_install.ti_defs import *
+for names in (['dc'], ['dc/build_data']):
+    r = ti.ti_create_target({TI_ATTR_TARGET_TYPE: TI_TARGET_TYPE_ZFS_FS, TI_ATTR_ZFS_FS_POOL_NAME: 'rpool', TI_ATTR_ZFS_FS_NUM: 1, TI_ATTR_ZFS_FS_NAMES: names})
+    print('ti_create_target', names, r)
+PY
