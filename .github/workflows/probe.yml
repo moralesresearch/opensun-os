@@ -17,24 +17,6 @@ jobs:
           git clone -q "https://github.com/$GITHUB_REPOSITORY" .
           git checkout -q "$GITHUB_SHA"
           git clone -q https://github.com/moralesresearch/SunPort sunport; git -C sunport checkout -q 9c61ccb5b4316fae1e64d02b11b9e2712fd937143b49780b595b31360a79ad38
-      - run: |
-          sudo apt-get update -q >/dev/null; sudo apt-get install -y -q zfsutils-linux gdisk >/dev/null; sudo modprobe zfs; sudo zfs version
-          truncate -s 3G probe/disk.raw
-          sgdisk -n1:1M:+200M -t1:EF00 -n2:0:+2G -t2:BF00 probe/disk.raw
-          L=$(sudo losetup -Pf --show probe/disk.raw); sudo mkfs.vfat -F32 ${L}p1 >/dev/null
-          sudo mkdir -p /mnt/esp; sudo mount ${L}p1 /mnt/esp; sudo mkdir -p /mnt/esp/EFI/BOOT /mnt/esp/EFI/zbm
-          head -c 300000 /dev/urandom | sudo tee /mnt/esp/EFI/BOOT/BOOTX64.EFI /mnt/esp/EFI/zbm/zfsbootmenu.EFI > /dev/null; sudo umount /mnt/esp
-          # As packages/opensun-installer/voltos-install makes it
-          sudo zpool create -f -o ashift=12 -o autotrim=on -o compatibility=zol-0.8 -O acltype=posixacl -O xattr=sa -O dnodesize=auto \
-            -O compression=lz4 -O normalization=formD -O relatime=on -O canmount=off -O mountpoint=none -R /mnt/old zroot ${L}p2
-          sudo zfs create -o mountpoint=none zroot/ROOT; sudo zfs create -o mountpoint=/ -o canmount=noauto zroot/ROOT/voltos; sudo zfs mount zroot/ROOT/voltos
-          sudo zfs create -o mountpoint=/home zroot/home; sudo zpool set bootfs=zroot/ROOT/voltos zroot; sudo zfs set org.zfsbootmenu:commandline=quiet zroot/ROOT
-          sudo mkdir -p /mnt/old/etc /mnt/old/home/abdon/Documents; echo 'abdon:x:1000:1000:Abdon:/home/abdon:/bin/bash' | sudo tee /mnt/old/etc/passwd
-          echo hello | sudo tee "/mnt/old/home/abdon/Documents/hé.txt"; sudo chown -R 1000:1000 /mnt/old/home/abdon; sudo chmod 700 /mnt/old/home/abdon
-          sudo apt-get install -y -q acl attr > /dev/null; sudo setfacl -m u:33:r "/mnt/old/home/abdon/Documents/hé.txt"; sudo setfattr -n user.test -v 1 "/mnt/old/home/abdon/Documents/hé.txt"
-          sudo mkdir /mnt/old/home/eva
-          # Not exported, as on a computer that was simply turned off
-          sudo zpool sync zroot; sudo cp --sparse=always probe/disk.raw probe/now.raw; sudo zpool export zroot; sudo losetup -d $L; sudo mv probe/now.raw probe/disk.raw; sudo chmod 666 probe/disk.raw; ls -lsh probe
       - uses: vmactions/omnios-vm@aeee92416495d9685b2997d954f6b063ae5b832d
         with:
           usesh: true
