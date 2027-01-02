@@ -1,11 +1,26 @@
 #!/bin/bash
 # SPDX-License-Identifier: CDDL-1.0
 # Copyright 2026 Abdon Morales
-# Is OpenIndiana's package list whole, and why was it refused?
-echo "--- start"; pkg version; date
-for u in http https; do
-    rm -rf /var/tmp/im-$u; /usr/bin/pkg image-create -F -p openindiana.org=$u://pkg.openindiana.org/hipster /var/tmp/im-$u 2>&1 | tail -8; echo "= $u: ${PIPESTATUS[0]}"
-done
-for f in catalog.attrs catalog.summary.C; do curl -sSI https://pkg.openindiana.org/hipster/openindiana.org/catalog/1/$f; curl -sS https://pkg.openindiana.org/hipster/openindiana.org/catalog/1/$f > /var/tmp/$f; ls -l /var/tmp/$f; head -c 600 /var/tmp/$f; echo; tail -c 200 /var/tmp/$f; echo; done
-digest -a sha1 /var/tmp/catalog.summary.C
-pkg -R /var/tmp/im-https list -af entire 2>&1 | head -5
+# Is OpenIndiana's package list whole, and why does OmniOS's pkg refuse it?
+echo "--- start"; cat /usr/lib/python3*/vendor-packages/pkg/json_wrapper.py | grep -v '^#'
+U=https://pkg.openindiana.org/hipster/openindiana.org/catalog/1
+for f in catalog.attrs catalog.summary.C catalog.base.C; do curl -sS $U/$f > /var/tmp/$f; done
+P=$(ls /usr/bin/python3.1? | tail -1); $P - <<'E'
+import hashlib, json, re
+at = json.load(open('/var/tmp/catalog.attrs'))['parts']
+for f in 'catalog.summary.C', 'catalog.base.C':
+    raw = open('/var/tmp/' + f, 'rb').read()
+    i = raw.rindex(b',"_SIGNATURE":'); body = raw[:i] + b'}\n'
+    said = json.loads(b'{' + raw[i+1:])['_SIGNATURE']['sha-1']
+    print('=', f, 'in the file', said, 'in the index', at[f].get('signature-sha-1'), 'of the bytes', hashlib.sha1(body).hexdigest())
+    d = json.loads(body)
+    import pkg.json_wrapper as w, io
+    o = io.BytesIO(); 
+    try: w.dump(obj=d, stream=o, indent=None, ensure_ascii=True, sort_keys=True)
+    except TypeError: o = io.StringIO(); w.dump(obj=d, stream=o, indent=None, ensure_ascii=True, sort_keys=True)
+    b = o.getvalue(); b = b if isinstance(b, bytes) else b.encode(); b += b'\n'
+    print('  again', hashlib.sha1(b).hexdigest(), len(b), len(body))
+    n = 0; q = next((k for k in range(min(len(b), len(body))) if b[k] != body[k]), None)
+    if q is not None: print('  first difference at', q, body[q-80:q+80], b[q-80:q+80])
+    print('  escapes:', sorted(set(re.findall(rb'\\u[0-9a-fA-F]{4}', body)))[:20], sorted(set(re.findall(rb'\\u[0-9a-fA-F]{4}', b)))[:20], 'raw non-ASCII', sum(c > 127 for c in body))
+E
