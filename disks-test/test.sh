@@ -42,4 +42,23 @@ sleep 20; shot window; xdotool search --name . getwindowname 2>/dev/null | head
 # down the list of disks
 for n in 1 2 3 4 5 6; do xdotool mousemove 120 $((110 + 45 * n)) click 1; sleep 3; shot window-$n; done
 head -40 $L/window.log
+
+# The file manager's view of a USB-like volume: gvfs asks the service.
+cat > $V/gio.sh <<'G'
+d=$(lofiadm | awk -v f=/var/tmp/disks/disk0 '$2 == f {print $1}' | sed 's|/rdsk/|/dsk/|; s/p0$//')
+i=${d##*/}; o=/org/freedesktop/UDisks2/block_devices/$i
+c() { gdbus call --system -d org.freedesktop.UDisks2 "$@"; }
+c -o $o -m org.freedesktop.UDisks2.Block.Format dos '{}'
+c -o $o -m org.freedesktop.UDisks2.PartitionTable.CreatePartition 1048576 209715200 0x0c '' '{}'; sleep 2
+c -o ${o}p1 -m org.freedesktop.UDisks2.Block.Format vfat "{'label': <'STICK'>}"; sleep 3
+export GIO_EXTRA_MODULES=/opt/opensun/lib/gio/modules; gio mount -li > /var/tmp/disks/gio-before 2>&1; cat /var/tmp/disks/gio-before
+timeout 60 gio mount -d ${d}p1; sleep 2; gio mount -l; mount -v | grep media
+echo hi > /media/STICK/hi.txt && gio list file:///media/STICK
+echo gone > /var/tmp/disks/t.txt; gio trash /var/tmp/disks/t.txt; gio list trash:///
+timeout 60 gio mount -u file:///media/STICK; mount -v | grep media; echo "left: $(gio mount -l | grep -c 'Mount.*STICK')"
+G
+timeout 300 dbus-run-session bash $V/gio.sh > $L/gio.log 2>&1; cat $L/gio.log
+grep -q 'Volume.*STICK' $V/gio-before && say "ok the file manager sees the volume" || say "FAIL the file manager does not see the volume"
+grep -q '^hi.txt' $L/gio.log && say "ok the file manager mounts it" || say "FAIL the file manager does not mount it"
+grep -q '^left: 0' $L/gio.log && say "ok ... and unmounts it" || say "FAIL ... nor unmounts it"
 ! grep 'disks: FAIL' $L/disks.log

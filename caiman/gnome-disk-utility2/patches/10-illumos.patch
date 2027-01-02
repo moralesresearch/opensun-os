@@ -1396,7 +1396,7 @@ diff -ruN -x '*.orig' a/src/gdu-gtk/gdu-volume-grid.c b/src/gdu-gtk/gdu-volume-g
                  } else if (!gdu_presentable_is_allocated (element->presentable)) {
 diff -ruN -x '*.orig' a/src/palimpsest/gdu-section-linux-md-drive.c b/src/palimpsest/gdu-section-linux-md-drive.c
 --- a/src/palimpsest/gdu-section-linux-md-drive.c	2026-12-29 20:27:13.126676435 +0000
-+++ b/src/palimpsest/gdu-section-linux-md-drive.c	2027-01-02 09:05:21.707827028 +0000
++++ b/src/palimpsest/gdu-section-linux-md-drive.c	2027-01-02 09:16:15.507238738 +0000
 @@ -35,7 +35,6 @@
  struct _GduSectionLinuxMdDrivePrivate
  {
@@ -1609,7 +1609,7 @@ diff -ruN -x '*.orig' a/src/palimpsest/gdu-section-linux-md-drive.c b/src/palimp
 -                                                 _("St_op RAID Array"),
 -                                                 _("Tear down the RAID Array"));
 +                                                 _("St_op ZFS Pool"),
-+                                                 _("Tear down the ZFS Pool"));
++                                                 _("Close the pool and keep its files"));
          g_signal_connect (button_element,
                            "clicked",
                            G_CALLBACK (on_md_stop_button_clicked),

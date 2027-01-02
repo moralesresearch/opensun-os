@@ -43,4 +43,4 @@ jobs:
           usesh: true
           mem: 12288
           run: |
-            SUNPORT_CACHE=1 SUNPORT_OURS=../ours bash sunport/run-ci.sh dbus-daemon polkit gtk2 libunique libgnome-keyring opensun-udisks gnome-disk-utility2
+            SUNPORT_CACHE=1 SUNPORT_OURS=../ours bash sunport/run-ci.sh dbus-daemon polkit gtk2 libunique libgnome-keyring opensun-udisks gnome-disk-utility2 gvfs

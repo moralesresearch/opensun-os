@@ -1,0 +1,137 @@
+diff --git a/meson.build b/meson.build
+index 6fb82bf..a4c6a30 100644
+--- a/meson.build
++++ b/meson.build
+@@ -339,7 +339,6 @@ config_h.set('HAVE_FUSE', enable_fuse)
+ # *** Check for udisks2 ***
+ enable_udisks2 = get_option('udisks2')
+ if enable_udisks2
+-  assert(enable_gudev, 'UDisks2 requested but gudev is required')
+   udisks2_dep = dependency('udisks2', version: '>= 1.97')
+ endif
+ 
+diff --git a/monitor/udisks2/gvfsudisks2mount.c b/monitor/udisks2/gvfsudisks2mount.c
+index 14e0717..41b4dea 100644
+--- a/monitor/udisks2/gvfsudisks2mount.c
++++ b/monitor/udisks2/gvfsudisks2mount.c
+@@ -35,7 +35,9 @@
+ 
+ #include <gvfsmountinfo.h>
+ 
++#ifdef HAVE_GUDEV
+ #include <gudev/gudev.h>
++#endif
+ 
+ #include "gvfsudisks2volumemonitor.h"
+ #include "gvfsudisks2mount.h"
+@@ -1238,6 +1240,7 @@ gvfs_udisks2_mount_guess_content_type_sync (GMount        *_mount,
+         }
+     }
+ 
++#ifdef HAVE_GUDEV
+   if (mount->device_file != NULL)
+     {
+       GUdevDevice *gudev_device;
+@@ -1261,6 +1264,7 @@ gvfs_udisks2_mount_guess_content_type_sync (GMount        *_mount,
+           g_object_unref (gudev_device);
+         }
+     }
++#endif
+ 
+   if (p->len == 0)
+     {
+diff --git a/monitor/udisks2/gvfsudisks2volumemonitor.c b/monitor/udisks2/gvfsudisks2volumemonitor.c
+index 2cf0344..b0d1356 100644
+--- a/monitor/udisks2/gvfsudisks2volumemonitor.c
++++ b/monitor/udisks2/gvfsudisks2volumemonitor.c
+@@ -55,7 +55,9 @@ struct _GVfsUDisks2VolumeMonitor
+   GNativeVolumeMonitor parent;
+ 
+   UDisksClient *client;
++#ifdef HAVE_GUDEV
+   GUdevClient *gudev_client;
++#endif
+   GUnixMountMonitor *mount_monitor;
+ 
+   GHashTable *drives_by_udisks_drive; /* UDisksDrive * ~> GVfsUDisks2Drive * */
+@@ -271,7 +273,9 @@ gvfs_udisks2_volume_monitor_finalize (GObject *object)
+                                         monitor);
+ 
+   g_clear_object (&monitor->client);
++#ifdef HAVE_GUDEV
+   g_clear_object (&monitor->gudev_client);
++#endif
+ 
+   g_clear_pointer (&monitor->drives_by_udisks_drive, g_hash_table_unref);
+   g_clear_pointer (&monitor->volumes, g_hash_table_unref);
+@@ -513,7 +517,9 @@ gvfs_udisks2_volume_monitor_init (GVfsUDisks2VolumeMonitor *monitor)
+   monitor->disc_volumes_by_dev_id = g_hash_table_new_full (g_int64_hash, g_int64_equal, g_free, g_object_unref);
+   monitor->disc_mounts = g_hash_table_new_full (g_direct_hash, g_direct_equal, g_object_unref, NULL);
+ 
++#ifdef HAVE_GUDEV
+   monitor->gudev_client = g_udev_client_new (NULL); /* don't listen to any changes */
++#endif
+ 
+   monitor->client = get_udisks_client_sync (NULL);
+   g_signal_connect (monitor->client,
+@@ -598,12 +604,14 @@ gvfs_udisks2_volume_monitor_get_udisks_client (GVfsUDisks2VolumeMonitor *monitor
+ 
+ /* ---------------------------------------------------------------------------------------------------- */
+ 
++#ifdef HAVE_GUDEV
+ GUdevClient *
+ gvfs_udisks2_volume_monitor_get_gudev_client (GVfsUDisks2VolumeMonitor *monitor)
+ {
+   g_return_val_if_fail (GVFS_IS_UDISKS2_VOLUME_MONITOR (monitor), NULL);
+   return monitor->gudev_client;
+ }
++#endif
+ 
+ /* ---------------------------------------------------------------------------------------------------- */
+ 
+diff --git a/monitor/udisks2/gvfsudisks2volumemonitor.h b/monitor/udisks2/gvfsudisks2volumemonitor.h
+index 751a023..9331373 100644
+--- a/monitor/udisks2/gvfsudisks2volumemonitor.h
++++ b/monitor/udisks2/gvfsudisks2volumemonitor.h
+@@ -29,7 +29,9 @@
+ #include <gio/gunixmounts.h>
+ 
+ #include <udisks/udisks.h>
++#ifdef HAVE_GUDEV
+ #include <gudev/gudev.h>
++#endif
+ 
+ G_BEGIN_DECLS
+ 
+@@ -48,7 +50,9 @@ GType           gvfs_udisks2_volume_monitor_get_type          (void) G_GNUC_CONS
+ GVolumeMonitor *gvfs_udisks2_volume_monitor_new               (void);
+ UDisksClient   *gvfs_udisks2_volume_monitor_get_udisks_client (GVfsUDisks2VolumeMonitor *monitor);
+ void            gvfs_udisks2_volume_monitor_update            (GVfsUDisks2VolumeMonitor *monitor);
++#ifdef HAVE_GUDEV
+ GUdevClient    *gvfs_udisks2_volume_monitor_get_gudev_client  (GVfsUDisks2VolumeMonitor *monitor);
++#endif
+ gboolean        gvfs_udisks2_volume_monitor_get_readonly_lockdown (GVfsUDisks2VolumeMonitor *monitor);
+ 
+ G_END_DECLS
+diff --git a/monitor/udisks2/meson.build b/monitor/udisks2/meson.build
+index 0cd8866..f46b038 100644
+--- a/monitor/udisks2/meson.build
++++ b/monitor/udisks2/meson.build
+@@ -11,13 +11,16 @@ deps = [
+   gio_unix_dep,
+   glib_dep,
+   gobject_dep,
+-  gudev_dep,
+   libgvfscommon_monitor_dep,
+   libgvfsproxyvolumemonitordaemon_noin_dep,
+   udisks2_dep,
+   gsettings_desktop_schemas_dep,
+ ]
+ 
++if enable_gudev
++  deps += gudev_dep
++endif
++
+ if enable_logind
+   deps += logind_dep
+ endif
